@@ -22,6 +22,7 @@
     <PackageReference Include="Boutquin.Domain" />
     <PackageReference Include="MinVer" PrivateAssets="All" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="All" />
+    <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
 
   <!-- Public API surface tracking — baseline locked at each shipped release.
