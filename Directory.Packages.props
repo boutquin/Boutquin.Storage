@@ -18,7 +18,7 @@
     <!-- The generator targets the Roslyn 5.9 compiler shipped by the pinned
          .NET 10.0.403 SDK; consuming projects need that compiler or newer. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Polyfill" Version="11.4.5" />
 
