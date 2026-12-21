@@ -5,10 +5,24 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-21
+
+No public API or storage-format changes. Data written by 2.0.x needs no migration.
+
 ### Added
 
-- .NET 11 builds alongside .NET 10, with target-specific stable dependency versions and tests for both frameworks.
+- A .NET 11 build of `Boutquin.Storage.Domain` and `Boutquin.Storage.Infrastructure`, alongside .NET 10. Both builds
+  run the full test suite.
 
+### Changed
+
+- Pin `Boutquin.Domain` 1.1.0. Packages that require exactly `Boutquin.Domain` 1.0.1 cannot be combined with this
+  release; keep Storage 2.0.1 with them.
+- Update K4os.Compression.LZ4 to 1.3.10, Google.Protobuf to 3.37.1 and System.IO.Hashing to 11.0.1.
+- Use filesystem abstractions 23.1.1 on .NET 11. The .NET 10 build stays on 22.3.0.
+- Build with SDK 11.0.101, Polyfill 12.0.0 and SourceLink 11.0.101, and update the test tooling. The source generator
+  still loads in Roslyn 5.9 and newer compilers.
+- Publish to nuget.org with short-lived credentials (trusted publishing) in place of a stored API key.
 
 ## [2.0.1] - 2026-10-30
 

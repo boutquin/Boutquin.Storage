@@ -32,7 +32,11 @@ namespace Boutquin.Storage.Infrastructure.Tests;
 [Collection("GateBlockingDisposeTests")]
 public sealed class DisposeDrainsInflightCallsContractTests : IDisposable
 {
-    private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);
+    // "Within a bound" means "never waits forever", not a latency budget. After the holder is released
+    // it still finishes its durable work (several fsyncs) before the queued caller can wake, and on a
+    // loaded host that work alone has outlasted a few seconds, failing a correct ordering as a timeout.
+    // Every use is an upper bound, so the generous value lengthens only a genuine hang.
+    private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(120);
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "dispose-drain-" + Guid.NewGuid().ToString("N"));
 
     public DisposeDrainsInflightCallsContractTests() => Directory.CreateDirectory(_dir);
@@ -214,6 +218,39 @@ public sealed class DisposeDrainsInflightCallsContractTests : IDisposable
         outcome.Should().BeNull("the transaction the coordinator was driving must reach its decision");
         (await inflight.ConfigureAwait(true)).Should().Be(CommitResult.Committed);
         (await participant.ReadAsync("x").ConfigureAwait(true)).Should().Be("1", "the commit decision reached the participant");
+        await dispose.WaitAsync(s_bound).ConfigureAwait(true);
+    }
+
+    // The interleaving behind a run that timed out: the holder has been released but is still doing its
+    // durable work (here its commit delivery is parked). The queued call cannot wake until the holder
+    // gives up the gate, and only then observes the disposal, so its completion time includes all of the
+    // holder's remaining I/O. That is why s_bound is a hang bound rather than a latency budget.
+    [Theory]
+    [MemberData(nameof(CoordinatorQueuedCalls))]
+    public async Task Coordinator_DisposeWhileTheReleasedHolderStillDelivers_QueuedCallWaitsForItThenThrowsObjectDisposed(string call)
+    {
+        using var participant = await DurableTransactionalResource.CreateAsync("a", Path.Combine(_dir, "a.log")).ConfigureAwait(true);
+        var parked = new ParkingPrepare(participant, parkCommit: true);
+        var coordinator = await TwoPhaseCommitCoordinator.CreateAsync(Path.Combine(_dir, "c.log"), [parked]).ConfigureAwait(true);
+        var inflight = coordinator.ExecuteAsync(new RequestId("t1"), [new("a", new Dictionary<string, string?> { ["x"] = "1" })]);
+        await parked.Entered.Task.WaitAsync(s_bound).ConfigureAwait(true);
+        var queued = call == "ExecuteAsync"
+            ? coordinator.ExecuteAsync(new RequestId("t2"), [new("a", new Dictionary<string, string?> { ["y"] = "2" })])
+            : coordinator.RecoverAsync();
+        await WaitUntilQueuedAsync(queued).ConfigureAwait(true);
+
+        var dispose = Task.Run(coordinator.Dispose);
+        await WaitUntilDisposalStartedAsync(coordinator).ConfigureAwait(true);
+        parked.Release.TrySetResult();
+        await parked.CommitEntered.Task.WaitAsync(s_bound).ConfigureAwait(true);
+
+        queued.IsCompleted.Should().BeFalse($"a {call} queued behind the holder cannot wake while the released holder still delivers its decision");
+        dispose.IsCompleted.Should().BeFalse("Dispose waits for the call in progress");
+        parked.CommitRelease.TrySetResult();
+
+        var outcome = await Record.ExceptionAsync(() => queued.WaitAsync(s_bound)).ConfigureAwait(true);
+        outcome.Should().BeOfType<ObjectDisposedException>($"a {call} queued behind the holder must observe the disposal once the holder finishes");
+        (await inflight.WaitAsync(s_bound).ConfigureAwait(true)).Should().Be(CommitResult.Committed);
         await dispose.WaitAsync(s_bound).ConfigureAwait(true);
     }
 
@@ -467,7 +504,7 @@ public sealed class DisposeDrainsInflightCallsContractTests : IDisposable
             if (Interlocked.Exchange(ref _armed, 0) == 1)
             {
                 Entered.Set();
-                Release.Wait(TimeSpan.FromSeconds(30));
+                Release.Wait(s_bound);
             }
         }
     }
@@ -484,12 +521,15 @@ public sealed class DisposeDrainsInflightCallsContractTests : IDisposable
     }
 
     // Participant whose first prepare parks until released, so the coordinator holds its gate across
-    // a participant call.
-    private sealed class ParkingPrepare(ITransactionalResource inner) : ITransactionalResource
+    // a participant call. With parkCommit, its first commit parks too, holding the gate after release.
+    private sealed class ParkingPrepare(ITransactionalResource inner, bool parkCommit = false) : ITransactionalResource
     {
         private int _armed = 1;
+        private int _commitArmed = parkCommit ? 1 : 0;
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource CommitEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource CommitRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string ResourceId => inner.ResourceId;
         public async Task<PrepareResult> PrepareAsync(RequestId id, IReadOnlyDictionary<string, string?> writes, CancellationToken ct = default)
         {
@@ -500,7 +540,15 @@ public sealed class DisposeDrainsInflightCallsContractTests : IDisposable
             }
             return await inner.PrepareAsync(id, writes, ct).ConfigureAwait(false);
         }
-        public Task<CommitResult> CommitAsync(RequestId id, CancellationToken ct = default) => inner.CommitAsync(id, ct);
+        public async Task<CommitResult> CommitAsync(RequestId id, CancellationToken ct = default)
+        {
+            if (Interlocked.Exchange(ref _commitArmed, 0) == 1)
+            {
+                CommitEntered.TrySetResult();
+                await CommitRelease.Task.ConfigureAwait(false);
+            }
+            return await inner.CommitAsync(id, ct).ConfigureAwait(false);
+        }
         public Task<AbortResult> AbortAsync(RequestId id, CancellationToken ct = default) => inner.AbortAsync(id, ct);
     }
 

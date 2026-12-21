@@ -1,16 +1,16 @@
-# Source Generator Type Reference — 2.0.0
+# Source Generator Type Reference — 2.1.0
 
 The Boutquin.Storage source generator emits serialization and columnar access code for types annotated
 with `[Key]`, `[StorageSerializable]`, and `[ColumnarStorable]`. This document enumerates every supported
 CLR type, the wire format it produces on each emission path, the diagnostics that
 govern its use, and the migration surface relative to 1.x.
 
-Build-time requirement: a Roslyn 5.9 or newer compiler host. The repository and CI pin .NET SDK 10.0.401, and the packaged analyzer is tested through a fresh-cache consumer using that SDK. Older compiler hosts cannot load this generator version.
+Build-time requirement: a Roslyn 5.9 or newer compiler host. That compiler ships with .NET SDK 10.0.403. The repository and CI use .NET SDK 11.0.101, and test the packaged analyzer in a fresh-cache consumer that targets .NET 10 and .NET 11. Older compiler hosts cannot load this generator version.
 
 Install the analyzer package at the same version as the Domain and Infrastructure packages:
 
 ```sh
-dotnet add package Boutquin.Storage.SourceGenerator --version 2.0.0
+dotnet add package Boutquin.Storage.SourceGenerator --version 2.1.0
 ```
 
 The package places both the generator and its BSSG010 code-fix assembly under

@@ -1,8 +1,8 @@
 # Capability delivery status
 
-Updated 2026-09-17. Status describes repository implementation, tests, examples and documentation.
-It does not announce a NuGet release or a production distributed service. Version 2.0 remains
-under development until its release tag and package publication.
+Updated 2026-12-21. Status describes repository implementation, tests, examples and documentation.
+It does not announce a production distributed service. Version 2.0.0 was published to NuGet on
+2026-10-26 and 2.0.1 on 2026-10-30. Version 2.1.0 adds a .NET 11 build and no new capabilities.
 
 | Delivery group | Capabilities | Status |
 |---|---|---|

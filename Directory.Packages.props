@@ -5,29 +5,29 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Runtime dependencies -->
-    <PackageVersion Include="Boutquin.Domain" Version="[1.0.1]" />
+    <PackageVersion Include="Boutquin.Domain" Version="[1.1.0]" />
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="K4os.Compression.LZ4" Version="1.3.10" />
-    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
-    <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
     <PackageVersion Include="TestableIO.System.IO.Abstractions" Version="22.3.0" />
 
     <!-- Source generator -->
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
-    <!-- The generator targets the Roslyn 5.9 compiler shipped by the pinned
-         .NET 10.0.403 SDK; consuming projects need that compiler or newer. -->
+    <!-- Keep the generator loadable by its oldest supported compiler, Roslyn 5.9 (.NET SDK 10.0.403).
+         The .NET 11 SDK hosts Roslyn 5.12, so 5.13 references fail with CS9057 on both targets. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
-    <PackageVersion Include="Polyfill" Version="11.4.5" />
+    <PackageVersion Include="Polyfill" Version="12.0.0" />
 
     <!-- Test infrastructure -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
-    <PackageVersion Include="FluentAssertions" Version="8.11.0" />
+    <PackageVersion Include="FluentAssertions" Version="8.12.1" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="System.IO.Abstractions.TestingHelpers" Version="22.3.0" />
     <PackageVersion Include="NetArchTest.eNhancedEdition" Version="1.4.5" />
@@ -36,22 +36,22 @@
     <!-- Transitive pin: Analyzer.Testing 1.1.4 → NuGet.Packaging 7.0.3 brings Pkcs 9.0.6,
          which carries GHSA-2fmv-rv2c-59x7 and GHSA-846f-f764-76mx (NU1902/NU1903 fail
          restore under TreatWarningsAsErrors). Drop once Analyzer.Testing moves past it. -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
 
     <!-- Benchmarks -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
 
     <!-- Build infrastructure -->
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
-  <!-- Latest stable packages for the .NET 11 target, verified against NuGet.org on 2026-11-14. -->
+  <!-- .NET 10 keeps the filesystem abstractions 22.x contract that 2.0.x shipped; .NET 11 uses 23.x. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <PackageVersion Update="TestableIO.System.IO.Abstractions" Version="23.0.0" />
+    <PackageVersion Update="TestableIO.System.IO.Abstractions" Version="23.1.1" />
     <PackageVersion Update="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
     <PackageVersion Update="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageVersion Update="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
-    <PackageVersion Update="System.IO.Abstractions.TestingHelpers" Version="23.0.0" />
-    <PackageVersion Update="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <PackageVersion Update="System.IO.Abstractions.TestingHelpers" Version="23.1.1" />
+    <PackageVersion Update="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 </Project>

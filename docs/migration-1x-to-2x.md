@@ -368,8 +368,8 @@ plan around them:
 
 ## Runtime dependencies
 
-`Boutquin.Storage.Domain` 2.0.0 depends on `Boutquin.Domain` 1.0.0; the 2.0.1
-patch pins `Boutquin.Domain` 1.0.1.
+`Boutquin.Storage.Domain` 2.0.0 depends on `Boutquin.Domain` 1.0.0; 2.0.1
+pins `Boutquin.Domain` 1.0.1, and 2.1.0 pins 1.1.0.
 Infrastructure depends on Domain plus `K4os.Compression.LZ4`, `Google.Protobuf`,
 `System.IO.Hashing` and `TestableIO.System.IO.Abstractions`; versions are pinned in
 `Directory.Packages.props`. Choosing `GZipCodec`, `BrotliCodec`, or

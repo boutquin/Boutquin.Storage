@@ -111,7 +111,7 @@ class VerifyPackagesTests(unittest.TestCase):
         write_package(
             directory,
             "Boutquin.Storage.Domain",
-            dependencies=(("Boutquin.Domain", "[1.0.1]"),),
+            dependencies=(("Boutquin.Domain", "[1.1.0]"),),
         )
         write_package(
             directory,
@@ -160,8 +160,8 @@ class VerifyPackagesTests(unittest.TestCase):
         metadata = verify_packages.PackageMetadata(
             path=Path("fixture.nupkg"), package_id="Boutquin.Storage.Domain", version=VERSION,
             repository_url=REPOSITORY_URL, repository_commit=COMMIT,
-            dependencies=(("Boutquin.Domain", "[1.0.1]"), ("Boutquin.Domain", "[1.0.0]")),
-            dependency_groups=(("net10.0", (("Boutquin.Domain", "[1.0.1]"),)),
+            dependencies=(("Boutquin.Domain", "[1.1.0]"), ("Boutquin.Domain", "[1.0.0]")),
+            dependency_groups=(("net10.0", (("Boutquin.Domain", "[1.1.0]"),)),
                                ("net11.0", (("Boutquin.Domain", "[1.0.0]"),))),
         )
         with self.assertRaisesRegex(verify_packages.VerificationError, "net11.0: dependency"):
@@ -198,7 +198,7 @@ class VerifyPackagesTests(unittest.TestCase):
             write_package(
                 feed,
                 "Boutquin.Storage.Domain",
-                dependencies=(("Boutquin.Domain", "[1.0.1]"),),
+                dependencies=(("Boutquin.Domain", "[1.1.0]"),),
             )
             write_package(
                 feed,
@@ -223,7 +223,7 @@ class VerifyPackagesTests(unittest.TestCase):
             write_package(
                 feed,
                 "Boutquin.Storage.Domain",
-                dependencies=(("Boutquin.Domain", "[1.0.1]"),),
+                dependencies=(("Boutquin.Domain", "[1.1.0]"),),
                 release_notes="See CHANGELOG.md for release notes.",
             )
             write_package(
@@ -288,7 +288,7 @@ class VerifyPackagesTests(unittest.TestCase):
             write_package(feed, "Boutquin.Storage.SourceGenerator")
             with self.assertRaisesRegex(
                 verify_packages.VerificationError,
-                r"Boutquin\.Domain.*\[1\.0\.1\]",
+                r"Boutquin\.Domain.*\[1\.1\.0\]",
             ):
                 verify_packages.verify_package_archives(
                     feed, VERSION, COMMIT, identity_inspector=good_identity
@@ -300,7 +300,7 @@ class VerifyPackagesTests(unittest.TestCase):
             write_package(
                 feed,
                 "Boutquin.Storage.Domain",
-                dependencies=(("Boutquin.Domain", "1.0.1"),),
+                dependencies=(("Boutquin.Domain", "1.1.0"),),
             )
             write_package(
                 feed,
@@ -311,7 +311,7 @@ class VerifyPackagesTests(unittest.TestCase):
 
             with self.assertRaisesRegex(
                 verify_packages.VerificationError,
-                r"Boutquin\.Domain.*\[1\.0\.1\]",
+                r"Boutquin\.Domain.*\[1\.1\.0\]",
             ):
                 verify_packages.verify_package_archives(
                     feed,
@@ -327,7 +327,7 @@ class VerifyPackagesTests(unittest.TestCase):
                 feed,
                 "Boutquin.Storage.Domain",
                 dependencies=(
-                    ("Boutquin.Domain", "[1.0.1]"),
+                    ("Boutquin.Domain", "[1.1.0]"),
                     ("Boutquin.Experimental", "[3.0.0-beta.1]"),
                 ),
             )
