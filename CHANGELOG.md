@@ -5,7 +5,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [2.1.0] - 2026-12-21
+## [2.1.0] - 2026-12-23
 
 No public API or storage-format changes. Data written by 2.0.x needs no migration.
 
@@ -23,6 +23,12 @@ No public API or storage-format changes. Data written by 2.0.x needs no migratio
 - Build with SDK 11.0.101, Polyfill 12.0.0 and SourceLink 11.0.101, and update the test tooling. The source generator
   still loads in Roslyn 5.9 and newer compilers.
 - Publish to nuget.org with short-lived credentials (trusted publishing) in place of a stored API key.
+
+### Fixed
+
+- `LsmStorageEngine.FlushAsync` no longer returns early in two cases. When another caller had already sealed the
+  pending writes, it could return before they reached an SSTable. When there was nothing new to write, it could return
+  while the compaction started by the previous flush was still running.
 
 ## [2.0.1] - 2026-10-30
 

@@ -197,6 +197,12 @@ public sealed class LsmStorageEngine<TKey, TValue> : ILsmStorageEngine<TKey, TVa
     private MemtableSlot<TKey, TValue> _active;
     private readonly List<MemtableSlot<TKey, TValue>> _immutables = [];
 
+    // Persisted task of the slot the flusher committed last. A slot leaves _immutables when its
+    // segment commits, but its task completes only once the post-flush compaction settles, so
+    // FlushAsync has to wait on this as well as on the queue. Read and written under _lock.
+    // Holds the task, not the slot, so a flushed memtable is not kept in memory.
+    private Task _lastCommittedFlush = Task.CompletedTask;
+
     // Bounded-queue back-pressure gate. Initial / max count = MaxImmutableMemtables.
     // Every Seal consumes a slot; every Persist (flusher commit step) releases one.
     // ClearAsync releases one per discarded slot.
@@ -2296,8 +2302,10 @@ public sealed class LsmStorageEngine<TKey, TValue> : ILsmStorageEngine<TKey, TVa
     /// <para>
     /// <b>Drain semantics.</b> Awaits every currently in-flight memtable, plus
     /// the active if it carries any data. On return, every write made up to the
-    /// <c>FlushAsync</c> entry is durable in an SSTable on disk and the WAL has been
-    /// truncated. Writes made by other callers DURING the await are not promised to be
+    /// <c>FlushAsync</c> entry is durable in an SSTable on disk, the WAL has been
+    /// truncated, and any compaction those flushes started has settled. That holds even
+    /// when there is nothing new to write, or when another caller seals the writes first.
+    /// Writes made by other callers DURING the await are not promised to be
     /// drained — <c>FlushAsync</c> draws a snapshot at entry, not at exit.
     /// </para>
     /// <para>
@@ -2320,9 +2328,9 @@ public sealed class LsmStorageEngine<TKey, TValue> : ILsmStorageEngine<TKey, TVa
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfFaulted();
-            // Snapshot existing in-flight slots — every queued immutable's Persisted task is
-            // a waiter we need to await.
-            waiters = _immutables.Select(s => (Task)s.Persisted.Task).ToList();
+            // Snapshot existing in-flight work — every queued immutable's Persisted task is
+            // a waiter we need to await, and so is the last committed slot's.
+            waiters = CaptureInFlightFlushesLocked();
 
             // If the active has any data (tree entries OR tombstones), seal it too. Sealing
             // requires an _ingestGate slot; mirror EnsureActiveHasCapacityAsync's release-
@@ -2361,8 +2369,12 @@ public sealed class LsmStorageEngine<TKey, TValue> : ILsmStorageEngine<TKey, TVa
                         SealActiveLocked();
                         newlySealedWaiter = _immutables[^1].Persisted.Task;
                     }
-                    else if (gateAcquired)
+                    else
                     {
+                        // Another caller sealed the writes this call saw. Their slot is not in
+                        // the snapshot above, so take it now: returning without it would report
+                        // writes as durable before they reach an SSTable.
+                        waiters.AddRange(CaptureInFlightFlushesLocked());
                         _ingestGate.Release();
                     }
                 }
@@ -2394,6 +2406,13 @@ public sealed class LsmStorageEngine<TKey, TValue> : ILsmStorageEngine<TKey, TVa
 
         await Task.WhenAll(waiters).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The tasks of every flush still in progress: the queued slots, and the last committed one,
+    /// whose post-flush compaction may not have settled. Caller holds <see cref="_lock"/>.
+    /// </summary>
+    private List<Task> CaptureInFlightFlushesLocked()
+        => [_lastCommittedFlush, .. _immutables.Select(s => (Task)s.Persisted.Task)];
 
     /// <inheritdoc/>
     public async Task<ISnapshot<TKey, TValue>> AcquireSnapshotAsync(CancellationToken cancellationToken = default)
@@ -3558,6 +3577,7 @@ public sealed class LsmStorageEngine<TKey, TValue> : ILsmStorageEngine<TKey, TVa
 
                         _immutables.RemoveAt(0);
                         committedUnresolved = toFlush;
+                        _lastCommittedFlush = toFlush!.Persisted.Task;
                         toFlush!.State = MemtableSlotState.Persisted;
                         _ingestGate.Release();
                         // _segmentCounter was already advanced when the filename was reserved
