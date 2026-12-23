@@ -27,6 +27,7 @@ namespace Boutquin.Storage.Infrastructure.Tests;
 /// input — however many vectors tie at the same distance — grows a hub whose list scales with the
 /// index size. The degree is read from the graph itself because no public surface exposes it.
 /// </summary>
+[Collection(HnswWorkloadCollection.Name)]
 public sealed class HnswLayerZeroDegreeBoundTests
 {
     private const int MaxConnections = 8;
