@@ -531,7 +531,7 @@ This project is licensed under the Apache 2.0 License — see the [LICENSE](LICE
 
 ## Contact
 
-For inquiries, please [open an issue](https://github.com/boutquin/Boutquin.Storage/issues).
+For inquiries, please open an issue or reach out via [GitHub Discussions](https://github.com/boutquin/Boutquin.Storage/discussions).
 
 ## Acknowledgments
 
