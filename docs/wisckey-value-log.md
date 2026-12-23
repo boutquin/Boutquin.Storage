@@ -196,8 +196,9 @@ One of the live segment files (or the manifest itself) opens with bytes that do 
 match the expected magic or declares a `format_version` this build does not accept.
 Root causes in descending order of likelihood:
 
-1. **A non-value-log file was dropped into the `valuelog/` directory.** Move it out and
-   restart.
+1. **A listed segment file or the manifest was overwritten by something else.** Restore the
+   original file. Unrelated files in `valuelog/` are ignored, but never place your own files
+   there under a `valuelog_NNNNNN.log` name: the engine may delete them.
 2. **A forward-incompatible writer touched the directory.** The only format version
    shipped is `1`; anything else means a future build wrote these files. Upgrade the
    engine or restore from backup.
@@ -216,7 +217,9 @@ Recovery options:
 
 1. **Restore the affected segment from backup.** The fileIndex + offset in the exception
    pinpoint the corrupt frame.
-2. **Manually truncate at the corrupt offset and accept lost entries.** Requires tooling
+2. **Manually truncate at the corrupt offset and accept lost entries.** Possible only for the
+   active (highest-numbered) segment: a sealed segment must match the length, frame count and
+   checksum in its seal, so a truncated one still fails startup. Requires tooling
    that knows which SSTable pointers become dangling; in v2.0.0 this tooling is not
    shipped — open a follow-up spec before attempting.
 
@@ -236,7 +239,8 @@ quarantine the SSTable entry (that would violate snapshot read-only semantics).
 Operator response: the field `FileIndex` + `Offset` on the exception identify the
 corrupt frame. Restore from backup or replace the surrounding segment. This entry presumes
 `ValidateCrcOnRead = Always`; with `Never` neither checksum is verified on read, so a damaged
-frame is served as stored and the exception cannot fire for it.
+payload is served as stored. The sequence-number, kind and length checks still run and can raise
+the exception.
 
 ### `MissingValueLogFileException`
 
@@ -278,20 +282,20 @@ only at the engine layer.
 ## Value-log garbage collection
 
 `LsmStorageEngine.CompactValueLogAsync()` triggers one whole-file GC round. The
-collector scans every live SSTable segment and every snapshot-pinned segment for
-`ValueKind.ValueLogPointer` block entries, collecting the live
-`(fileIndex, offset)` set `L`. For every closed value-log segment file (the
+collector gathers the live `(fileIndex, offset)` set `L` from the active and immutable
+memtables, writes in progress, every live SSTable segment and every snapshot-pinned segment. For every closed value-log segment file (the
 current append-target is exempt) the collector deletes the file iff `L ∩ file = ∅`.
 Snapshot pins keep files alive until the last pinning snapshot is disposed — the
 next `CompactValueLogAsync` call after the snapshot disposal reclaims the file.
 
-**When GC runs.** On an explicit `CompactValueLogAsync()` call. v2.0.0 ships
-whole-file reclamation only; size- or fraction-triggered auto-GC is a future
-increment.
+**When GC runs.** On an explicit `CompactValueLogAsync()` call. Reclamation is
+whole-file only; there is no size- or fraction-triggered auto-GC. Calling it before any
+value has been routed to the value log throws `InvalidOperationException`.
 
 **How to observe progress.** `CompactValueLogAsync()` returns a `GcResult`
 carrying `FilesReclaimed`, `BytesReclaimed`, and `FilesSkipped`. Skipped files
-are those still referenced by live SSTable or snapshot-pinned pointers.
+are those that a pointer in `L` still references. If a concurrent compaction interrupts the
+scan, the round reclaims nothing and reports every closed file as skipped.
 
 **Partial-file rewrites are out of scope**. A closed file with even one live
 pointer stays on disk until every reference clears.

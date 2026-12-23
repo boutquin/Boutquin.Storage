@@ -2,7 +2,7 @@
 
 SSTables store a Bloom filter in their footer to avoid reading data blocks for absent keys.
 The default uses the actual entry count and a 1% false-positive target. Columnar segments
-use exact dataset/date indexes by default and can additionally enable a full-key Bloom filter.
+index each block by exact dataset key and date range by default and can additionally enable a full-key Bloom filter.
 
 `SegmentBloomFilterOptions<TKey>` configures each new physical segment, including compaction
 outputs. It is an immutable record in `Boutquin.Storage.Domain.ValueObjects.SortedStringTable`.
@@ -17,7 +17,8 @@ var format = new SstSegmentFormat<MyKey, MyValue>(options);
 Capacity is an expected population, not a write limit. Exceeding it increases false positives;
 it must never cause false negatives. Omitting it sizes each filter from its segment's actual
 entry count. Native filters are limited to just under 256 MiB and 64 hash functions; unsupported sizing
-fails the write before publication. Invalid nonpositive capacities and probabilities outside
+fails option construction when the configured probability and capacity already imply it, and
+otherwise fails the write before publication. Invalid nonpositive capacities and probabilities outside
 the finite open interval `(0, 1)` fail option construction.
 
 Both formats have convenience constructors and full overloads with required arguments:

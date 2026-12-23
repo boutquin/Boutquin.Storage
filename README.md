@@ -2,15 +2,15 @@
 
 ## Supported target frameworks
 
-Runtime libraries target both .NET 10 and .NET 11. Build with the .NET 11 SDK selected by `global.json`; install both runtimes to run the full test suite. Compiler tooling retains its .NET Standard target. The .NET 11 target uses the latest stable third-party dependencies verified on NuGet.org on November 14, 2026; target-specific pins preserve the .NET 10 dependency contract.
+The runtime packages target .NET 10 and .NET 11; the source generator targets .NET Standard 2.0. To build the source, use the .NET 11 SDK selected by `global.json`; also install the .NET 10 runtime, which the full test suite, the samples and the benchmarks need.
 
 [![NuGet](https://img.shields.io/nuget/v/Boutquin.Storage.Domain.svg)](https://www.nuget.org/packages/Boutquin.Storage.Domain)
 [![License](https://img.shields.io/github/license/boutquin/Boutquin.Storage)](https://github.com/boutquin/Boutquin.Storage/blob/main/LICENSE.txt)
 [![Build](https://github.com/boutquin/Boutquin.Storage/actions/workflows/pr-verify.yml/badge.svg)](https://github.com/boutquin/Boutquin.Storage/actions/workflows/pr-verify.yml)
 
-A collection of data storage algorithms and engines implemented in C#, inspired by Martin Kleppmann and Chris Riccomini's [Designing Data-Intensive Applications](https://dataintensive.net/). Built with clean architecture, .NET 10, and strict code quality standards.
+A collection of data storage algorithms and engines implemented in C#, inspired by Martin Kleppmann and Chris Riccomini's [Designing Data-Intensive Applications](https://dataintensive.net/). Built with clean architecture, modern .NET, and strict code quality standards.
 
-> **Version:** this documentation describes Storage 2.0.1. The package badge reflects the latest published package; the installation commands below explicitly target 2.0.1. Check NuGet for package availability.
+> **Version:** this documentation describes Storage 2.1.0. The package badge reflects the latest published package; the installation commands below explicitly target 2.1.0. Check NuGet for package availability.
 
 The [concept coverage map](docs/DDIA-COVERAGE-MAP.md), [trade-off guide](docs/TRADEOFFS.md),
 [runnable examples](docs/SAMPLES.md), and [delivery status](docs/ROADMAP.md) connect the components
@@ -149,7 +149,7 @@ Unqualified DDIA chapter references below refer to the first edition; references
 - **Raft consensus** — Leader election and log replication with election safety and log matching invariants (Ongaro & Ousterhout, 2014)
 
 ### Source Generator (2.0.0)
-- **Roslyn IIncrementalGenerator** — Automatic code generation for `[Key]` and `[StorageSerializable]` record structs. Emits `ISerializable<T>`, `IComparable<T>`, `IEquatable<T>`, comparison operators, and binary serialization/deserialization — no hand-written boilerplate needed.
+- **Roslyn IIncrementalGenerator** — Automatic code generation for `[Key]` and `[StorageSerializable]` record structs. Both get `ISerializable<T>` with binary serialization; `[Key]` types also get `IComparable<T>`, `IEquatable<T>` and comparison operators, and `[StorageSerializable]` types get `IProjectable<T>` — no hand-written boilerplate needed.
 - **Two wire formats, selected by annotation.** `[StorageSerializable]` values use a tagged-wire format in the Protobuf family (DDIA 2e Ch. 5): per-field tag + wire-type varint, ULEB128 integers, zigzag signed, length-prefixed strings, unknown-tag skip for schema evolution when tags and field types remain compatible. `[Key]` types use a byte-lex-comparable ordered wire format: BE + sign-bit-flipped integers, UTF-8 terminator-escaped strings, canonical BE `Guid`, 1-byte null discriminator. The invariant `byte-lex(encode(a), encode(b)) == CompareTo(a, b)` lets LSM SSTable binary search operate on raw byte spans.
 - **22 supported primitive types** (Tier 1 numerics `sbyte`..`Int128`, `Half`..`double`; Tier 2 `bool`/`char`/`string`; Tier 3 BCL `DateOnly`/`TimeOnly`/`TimeSpan`/`DateTimeOffset`/`Guid`/`decimal`) plus **enums** (dispatched to underlying), **nullable value types**, `IEnumerable<T>` of any supported primitive, and nested `[StorageSerializable]` records.
 - **Every property declares `[Tag(N)]`.** Tag 0 is reserved by the generator for the per-record schema-format version marker; a 2.0 reader throws `UnsupportedFormatVersionException` on data whose first field is not the marker. A 1.x-written payload usually fails earlier and with a different type — `EndOfStreamException` or `InvalidDataException` from the length-prefix and wire-type checks that run first — so the signal is any of the three (see the migration guide). Detection is best-effort: some 1.x byte patterns deserialize without any exception, so use an out-of-band marker (a directory name or version file) as the reliable 1.x signal. `[ReservedTag(N)]` on a type prevents accidental reuse of retired tag slots.
@@ -171,20 +171,20 @@ Unqualified DDIA chapter references below refer to the first edition; references
 
 ### Serialization
 - **Binary serializer** — Compact binary format with synchronous and asynchronous APIs
-- **CSV serializer** — RFC 4180-compliant text format with quote-doubling
+- **CSV serializer** — One line per entry, with the key and value bytes as Base64 fields (no quoting or escaping)
 
 ## Quick Start
 
 ### Installation
 
-A 2.0 application that uses generated serializers installs all three matching-version packages.
+A 2.x application that uses generated serializers installs all three matching-version packages.
 For a source build, reference the repository projects or locally packed packages. The generator
 requires a Roslyn 5.9 or newer compiler host. Use the SDK selected by `global.json`; other hosts must meet that compiler requirement.
 
 ```sh
-dotnet add package Boutquin.Storage.Domain --version 2.0.1
-dotnet add package Boutquin.Storage.Infrastructure --version 2.0.1
-dotnet add package Boutquin.Storage.SourceGenerator --version 2.0.1
+dotnet add package Boutquin.Storage.Domain --version 2.1.0
+dotnet add package Boutquin.Storage.Infrastructure --version 2.1.0
+dotnet add package Boutquin.Storage.SourceGenerator --version 2.1.0
 ```
 
 ### LSM Storage Engine
@@ -241,6 +241,7 @@ await engine.CompactAsync();
 ### Write-Ahead Log
 
 ```csharp
+using Boutquin.Storage.Domain.Helpers;
 using Boutquin.Storage.Infrastructure.WriteAheadLog;
 
 // WriteAheadLog provides crash-recovery durability for MemTable writes.
@@ -274,12 +275,13 @@ await btree.SetAsync(5, "five");
 
 var (value, found) = await btree.TryGetValueAsync(10);
 // found == true, value == "ten"
-// Height and Order properties available for inspection
+// Height and MinimumDegree properties are available for inspection
 ```
 
 ### Sorted String Table (SSTable)
 
 ```csharp
+using Boutquin.Storage.Domain.Helpers;
 using Boutquin.Storage.Domain.ValueObjects.SortedStringTable;
 using Boutquin.Storage.Infrastructure.SortedStringTable;
 
@@ -369,7 +371,7 @@ public partial record struct CityKey(
     [property: Tag(1)] string Country,
     [property: Tag(2)] long Id);
 
-// Mark a value type — the generator produces ISerializable<T> only.
+// Mark a value type — the generator produces ISerializable<T> and IProjectable<T>.
 // [StorageSerializable] → tagged wire with unknown-tag skip, enabling
 // additive schema evolution when existing tags and field types stay compatible.
 [StorageSerializable]
@@ -468,7 +470,7 @@ For detailed architecture including the interface hierarchy, LSM engine composit
 | Default segment format | Row (`.sst`) | The block-structured `SstSegmentFormat` is the default. Columnar (`.bsct`) remains an explicit choice for analytical time-series workloads. |
 | Columnar per-dataset block boundary | `TimeSeriesKey<TDatasetKey>` lex ordering | Flushed entries are already grouped contiguously by dataset, so the envelope can emit one column-oriented block per dataset at zero extra sort cost. |
 | Columnar footer magic validation | Trailer magic checked **before** footer-length field | A non-Boutquin file (or truncated file) is rejected before its bytes are used as a seek offset, so invalid segments can never trigger out-of-bounds reads. |
-| Per-column codec defaults | Gorilla XOR (`double`), delta-of-delta (`DateOnly`), delta+VLQ (integers), dictionary (`string`/low-cardinality `decimal`), scaled-int bit-packing (`decimal` over dict threshold), bitmap-RLE (`bool`/low-cardinality) | The defaults use techniques described in [Gorilla](https://www.vldb.org/pvldb/vol8/p1816-teller.pdf) and [Parquet encodings](https://parquet.apache.org/docs/file-format/data-pages/encodings/). Overridable per-field via `[ColumnEncoding]` for columns whose statistics don't match the default's assumptions. |
+| Per-column codec defaults | Gorilla XOR (`double`), delta-of-delta (`DateOnly`), delta+VLQ (integers), dictionary (`string`/low-cardinality `decimal`), scaled-int bit-packing (`decimal` over dict threshold), bitmap-RLE (`bool`) | The defaults use techniques described in [Gorilla](https://www.vldb.org/pvldb/vol8/p1816-teller.pdf) and [Parquet encodings](https://parquet.apache.org/docs/file-format/data-pages/encodings/). Overridable per-field via `[ColumnEncoding]` for columns whose statistics don't match the default's assumptions. |
 
 ### Recovery threat model of the durable logs
 
@@ -500,7 +502,7 @@ See [docs/PITFALLS.md](docs/PITFALLS.md) for a catalog of 15 bug categories disc
 - Thread safety and dispose patterns
 - StreamReader buffering and UTF-8 BOM pollution in serialization
 
-Each pitfall includes the trap, why it's wrong, the fix pattern, and test references.
+Each pitfall includes the trap, why it's wrong and the fix pattern, most with code or test references.
 
 ## Contributing
 

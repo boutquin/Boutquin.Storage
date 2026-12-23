@@ -39,8 +39,8 @@ simulation.Schedule("replica", 5, OnVirtualTimeout);
 simulation.RunUntil(100);
 ```
 
-Replace the three application-specific names with your component's synchronous
-entry points. Components may return already-completed tasks; asynchronous external
+Replace `ApplyImmutableMessage`, `OnVirtualTimeout`, `immutableCommand` and `balance` with your
+component's synchronous entry points, message and state. Components may return already-completed tasks; asynchronous external
 I/O, task scheduling, and wall-clock sleeps are outside the deterministic model.
 Do not pass async lambdas to Action handlers: async-void continuations escape the
 event queue.

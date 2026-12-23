@@ -25,11 +25,12 @@ namespace Boutquin.Storage.Infrastructure.Tests;
 // delivering to a participant that never answers: the coordinator is serialized, so every other call
 // waits until the stuck call completes or its caller cancels, and the documentation must say so.
 // Shares a collection with the other gate-blocking suite: both park thread-pool threads inside a
-// gate, and running them side by side can starve a holder past the 5 s bound.
+// gate, and running them side by side can starve a holder. The bound is a hang bound, not a latency
+// budget: other collections still load the host, and a released holder's remaining fsyncs have outlasted 5 s.
 [Collection("GateBlockingDisposeTests")]
 public sealed class ReplicationDisposeAndCoordinatorIsolationTests : IDisposable
 {
-    private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(120);
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "repl-iso-" + Guid.NewGuid().ToString("N"));
     private readonly List<IDisposable> _opened = [];
 
@@ -140,7 +141,7 @@ public sealed class ReplicationDisposeAndCoordinatorIsolationTests : IDisposable
             if (Interlocked.Exchange(ref _armed, 0) == 1)
             {
                 Entered.Set();
-                Release.Wait(TimeSpan.FromSeconds(30));
+                Release.Wait(s_bound);
             }
         }
     }

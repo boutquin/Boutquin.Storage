@@ -14,19 +14,19 @@ src/Infrastructure/  Production implementations: LSM, SSTable, WAL, columnar, so
 src/Distributed/     In-process reference implementations (a), NOT shipped to NuGet:
                      Consensus (Raft), Replication, Transactions (MVCC/snapshot isolation), Partitioning,
                      DistributedSystems (CRDTs, VectorClock, LamportTimestamp, Gossip), Merkle
-src/SourceGenerator/ Roslyn IIncrementalGenerator (netstandard2.0, no project references)
+src/SourceGenerator/ Roslyn IIncrementalGenerator (netstandard2.0; packs SourceGenerator.CodeFixes alongside)
 tests/               xUnit tests (depends on Infrastructure + Distributed)
 tests/SourceGenerator/ Generator snapshot, diagnostic, integration, and caching tests
 tests/ArchitectureTests/ NetArchTest rules, including the Distributed one-way-dependency guard
 benchmarks/          BenchmarkDotNet performance tests
 ```
 
-- **Domain** depends on the public `Boutquin.Domain` 1.0.0 package.
+- **Domain** depends on the public `Boutquin.Domain` 1.1.0 package.
 - **Infrastructure** depends on Domain plus K4os.Compression.LZ4, Google.Protobuf,
   System.IO.Hashing and TestableIO.System.IO.Abstractions. It ships to NuGet under
   `Boutquin.Storage.Infrastructure` within the [documented limits](docs/TRADEOFFS.md).
-- **Distributed** depends on Domain and on Infrastructure (for the `Murmur3` /
-  `XxHash32` default `IHashAlgorithm` instances that the carved partitioners fall
+- **Distributed** depends on Domain and on Infrastructure (for the `Murmur3`
+  default `IHashAlgorithm` instance that the carved partitioners fall
   back to when no algorithm is injected). In-process reference — `<IsPackable>false</IsPackable>`,
   consumed via `<ProjectReference>` only. The reverse dependency is forbidden
   (`tests/ArchitectureTests/DistributedAssemblyTests.cs` guards the invariant).
@@ -38,10 +38,8 @@ benchmarks/          BenchmarkDotNet performance tests
 **Scope tiers.** The project distinguishes **(b) production-strength** —
 `Boutquin.Storage.Domain` and `Boutquin.Storage.Infrastructure`, shipped to NuGet with
 a locked PublicAPI baseline, intended for production use — from **(a) in-process
-reference, doc-corrected** — `Boutquin.Storage.Distributed`, in-repo only, each public
-type declares its educational scope and points to production alternatives in its
-`<remarks>` header. See [`src/Distributed/README.md`](src/Distributed/README.md) for
-the full scope statement.
+reference, doc-corrected** — `Boutquin.Storage.Distributed`, in-repo only. See
+[`src/Distributed/README.md`](src/Distributed/README.md) for its scope statement.
 
 ## Interface Hierarchy
 
@@ -97,7 +95,7 @@ IReadOnlyKeyValueStore<TKey, TValue>         TKey : IComparable
 
 | Subsystem | Interface | Implementations | Role |
 |-----------|-----------|-----------------|------|
-| MemTable | `IKeyValueStore` | `RedBlackTree`, `SkipListMemTable` | In-memory sorted buffer for writes |
+| MemTable | `IMemTable` | `RedBlackTree` (fixed in the engine); `SkipListMemTable` is standalone | In-memory sorted buffer for writes |
 | Segments | `ISegmentFormat` | `SstSegmentFormat` (default, `.sst`), `ColumnarSegmentFormat` (`.bsct`) | Immutable on-disk segment layout |
 | WAL | `IWriteAheadLog` | `WriteAheadLog` | Crash-recovery log (bounded group commit by default, per-entry seqno) |
 | Bloom filters | `SegmentBloomFilterOptions`, `IBloomFilterStateCodec` | Native byte-keyed filters or custom persisted filters | Skip definite misses on point reads; [configuration and lifecycle](docs/segment-bloom-filters.md) |
@@ -111,9 +109,8 @@ IReadOnlyKeyValueStore<TKey, TValue>         TKey : IComparable
 ```
 Client calls SetAsync(key, value)
   │
-  ├─ 1. WAL.AppendAsync(key, value)        ← if a WAL is supplied, await its flush barrier
-  │
-  ├─ 2. EnsureActiveHasCapacityAsync()     ← rotation gate (DDIA Ch. 3 p. 117–119)
+  ├─ 1. EnsureActiveHasCapacityAsync()     ← rotation gate (DDIA Ch. 3 p. 117–119),
+  │      │                                    before anything is numbered or logged
   │      └─ If active.Tree.IsFull:
   │           ├─ Release _lock; await _ingestGate.WaitAsync(ct)
   │           │    (the ONLY ingest-blocking signal; queue saturated → block)
@@ -121,7 +118,13 @@ Client calls SetAsync(key, value)
   │           └─ Seal old active → _immutables; allocate fresh active;
   │              signal flusher via Channel<byte>
   │
-  └─ 3. _active.Tree.SetAsync(key, value)   ← O(log M) balanced tree insert
+  ├─ 2. Assign the sequence number
+  │
+  ├─ 3. Value above the value-log threshold: append it to the value log and fsync
+  │
+  ├─ 4. WAL.AppendAsync(key, value or pointer)  ← if a WAL is supplied, await its flush barrier
+  │
+  └─ 5. _active.Tree.SetAsync(key, value)   ← O(log M) balanced tree insert
                                               (writes target the FRESH active)
 
 Background flusher loop (idle until signalled):
@@ -137,8 +140,11 @@ Background flusher loop (idle until signalled):
   │    │     also holds frames of writes applied to the fresh active memtable stays. It
   │    │     is not conditioned on the queue draining. (The whole-log
   │    │     TruncateAsync runs only on ClearAsync and clear-pending recovery.)
-  │    └─ If compaction strategy fires: CompactInternalAsync()
-  └─ Complete the slot's Persisted TCS       ← FlushAsync awaiters unblock here
+  │    └─ If compaction strategy fires: pick the segments to merge
+  ├─ Release _lock; if segments were picked: MergeCompactionAsync() without _lock,
+  │    then CommitCompactionAsync(), which reacquires it
+  └─ Complete the slot's Persisted TCS       ← FlushAsync awaiters unblock here, after
+                                               any compaction this flush started
 ```
 
 ### Read Path
@@ -166,7 +172,8 @@ Client calls TryGetValueAsync(key)
 ```
 CompactAsync()
   │
-  ├─ 1. Strategy selects segments; capture readers and snapshot watermark
+  ├─ 1. Select every segment (compaction after a flush asks the strategy instead);
+  │     capture readers and snapshot watermark
   ├─ 2. K-way merge selected streams with newest-value precedence
   ├─ 3. Drop tombstones only when coverage and snapshot rules allow it
   ├─ 4. Write replacement segment, including its Bloom state
@@ -287,7 +294,7 @@ LsmStorageEngine.SetAsync(key, value)
   │     Else:
   │       ├─ wal?.AppendAsync(key, value, seqno) + fsync
   │       └─ memTable.SetAsync(key, MemTableValue.Inline(value))
-  └─ 4. memTableSeqnos[key] = seqno; clear tombstone
+  └─ 4. Clear an older tombstone for the key (the seqno travels in MemTableValue)
 
 LsmStorageEngine.TryGetValueAsync(key)
   │
@@ -359,8 +366,9 @@ LsmStorageEngine.OpenAsync(options)
   │
   ├─ 1. Constructor enumerates prefix_*{SegmentFormat.FileExtension}
   ├─ 2. Read CURRENT manifest (authoritative segment set)
-  │    ├─ Delete unlisted segment files left by interrupted compaction
   │    ├─ Validate every listed file's presence, size, and CRC32C
+  │    ├─ Only if all pass: delete unlisted segment files left by an interrupted
+  │    │    flush or compaction
   │    └─ Open validated segments in manifest order
   ├─ 3. Open the value-log subsystem when its directory exists
   └─ 4. Replay WAL entries asynchronously into the MemTable
@@ -408,12 +416,12 @@ src/
                           Cdc/IChangeDataCaptureSource,
                           Batch/IExternalSorter, Analytics/IVectorizedOperator,
                           Search/IInvertedIndex, IVectorIndex)
-    Helpers/             SerializableWrapper, Guard
+    Helpers/             SerializableWrapper, VarintHelpers, OrderedByteHelpers
     ValueObjects/        FileLocation, SsTableMetadata, VersionedValue,
                          SchemaVersion, SchemaField, SchemaEnvelope,
                          EventEnvelope, ChangeRecord
     Exceptions/          Domain-specific exception types
-    Enums/               NodeColor, RaftState, CompatibilityMode,
+    Enums/               RaftNodeState, CompatibilityMode,
                          SchemaFieldType, ChangeOperation
   Infrastructure/
     LsmTree/             LsmStorageEngine + 3 compaction strategies

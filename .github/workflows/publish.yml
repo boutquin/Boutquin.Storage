@@ -5,13 +5,17 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
     name: Publish NuGet packages
     if: github.repository == 'boutquin/Boutquin.Storage'
     runs-on: ubuntu-latest
+    environment: release # requires approval; also named in the nuget.org trusted-publishing policy
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write
     timeout-minutes: 30
     env:
       DOTNET_PROCESSOR_COUNT: 2
@@ -47,7 +51,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-10.0.403-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'nuget.config') }}
+          key: ${{ runner.os }}-nuget-11.0.101-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'nuget.config') }}
 
       - name: Restore public dependencies
         run: dotnet restore Boutquin.Storage.slnx --configfile nuget.config
@@ -107,9 +111,17 @@ jobs:
             exit 1
           fi
 
+      # Trusted publishing: nuget.org exchanges this job's identity for a key that lasts one hour, so it
+      # is requested just before the upload. NUGET_USER is the nuget.org user name, not a key.
+      - name: NuGet login (OIDC to short-lived API key)
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Push verified packages to NuGet
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail

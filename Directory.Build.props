@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <!-- Do not let FluentAssertions copy its agent skill into this repository. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>

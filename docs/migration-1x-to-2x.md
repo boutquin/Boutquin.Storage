@@ -150,7 +150,8 @@ situation entirely by requiring a full rebuild.
 │    adapters, event logs, snapshot tarballs, replay queues, etc.          │
 │ 3. Capture a one-shot backup of the 1.x data directory (tarball, restic  │
 │    snapshot, …). Belt-and-braces — no rollback once step 5 writes begin. │
-│ 4. Delete the 1.x data directory, or rename it to `*_v0_backup`.         │
+│ 4. Rename the 1.x data directory to `*_v0_backup`. Do not delete it      │
+│    until step 7 passes.                                                  │
 │ 5. Deploy the 2.0.0 binary. Start with an empty (or newly created) data  │
 │    directory.                                                            │
 │ 6. Trigger re-ingest from the sources identified in step 2.              │
@@ -230,29 +231,29 @@ directory (which should not happen if the operational sequence was followed)
 will usually throw on the first 1.x-written record; the 2.0.0-written
 records ahead of it will have read successfully and the engine state will
 contain partial data. This is why
-step 4 of the operational sequence deletes the old directory rather than
+step 4 of the operational sequence moves the old directory aside rather than
 writing alongside.
 
 ## Enum stringify workaround — before and after
 
-One concrete example from the MarketData DatasetKey adoption. 1.x restricted
+One example, modelled on the MarketData DatasetKey adoption. 1.x restricted
 keys to the 8-primitive set, so enum fields were stringified at the key-
 builder boundary:
 
 ```csharp
-// 1.x — BarGranularity.Daily → "Daily" (6 bytes with length prefix)
+// 1.x — DataFrequency.Daily → "Daily" (6 bytes with length prefix)
 [Key]
 public partial record struct PriceBarDatasetKey(
     string Provider,
-    string Frequency,        // was: BarGranularity, stringified to dodge BSSG001
+    string Frequency,        // was: DataFrequency, stringified to dodge BSSG001
     string Ticker,
     string Exchange);
 
-// 2.0.0 — BarGranularity natively typed (ordered wire: underlying int, 4 bytes BE sign-flipped)
+// 2.0.0 — DataFrequency natively typed (ordered wire: underlying int, 4 bytes BE sign-flipped)
 [Key]
 public partial record struct PriceBarDatasetKey(
     [property: Tag(1)] string Provider,
-    [property: Tag(2)] BarGranularity Frequency,
+    [property: Tag(2)] DataFrequency Frequency,
     [property: Tag(3)] string Ticker,
     [property: Tag(4)] string Exchange);
 ```
@@ -272,8 +273,9 @@ a raw binary-primitive wire: an `int` was 4 little-endian bytes, a `string`
 was a 7-bit-length-prefix UTF-8, and so on — straight `BinaryWriter` output.
 2.0.0 rewrites `Serialize` and `Deserialize` to emit the same tagged-wire
 frame the source generator emits for `[StorageSerializable]` records: a
-ULEB128 length prefix, then tag 0 schema-format version 1, then tag 1
-carrying the wrapped value under the wire type that matches `T`.
+ULEB128 length prefix, then tag 0 schema-format version 1, then tag 2
+carrying a type id for the wrapped CLR type, then tag 1 carrying the wrapped
+value under the wire type that matches `T`.
 
 The practical consequence:
 
@@ -287,9 +289,8 @@ The practical consequence:
   a 1.x `long` whose bytes open `04 00 01 08` passes every check and is read as
   a different value without any exception, so a 1.x wrapper file must be
   identified through an out-of-band marker, not by the first `Deserialize`.
-- **Who is affected.** A grep of the 2.0.0 source tree
-  (`rg -l 'SerializableWrapper<' src/`) returns only the declaration site —
-  no production code persists raw wrapper bytes to disk. Test fixtures that
+- **Who is affected.** No library type persists wrapper bytes on its own; in the
+  source tree the wrapper appears only in its declaration and in sample code. Test fixtures that
   write and read in the same process are unaffected (the wrapper is
   self-consistent across its 2.0.0 write and read paths). If a downstream
   consumer had persisted wrapper bytes to a custom data store, the same
@@ -368,8 +369,8 @@ plan around them:
 
 ## Runtime dependencies
 
-`Boutquin.Storage.Domain` 2.0.0 depends on `Boutquin.Domain` 1.0.0; the 2.0.1
-patch pins `Boutquin.Domain` 1.0.1.
+`Boutquin.Storage.Domain` 2.0.0 depends on `Boutquin.Domain` 1.0.0; 2.0.1
+pins `Boutquin.Domain` 1.0.1, and 2.1.0 pins 1.1.0.
 Infrastructure depends on Domain plus `K4os.Compression.LZ4`, `Google.Protobuf`,
 `System.IO.Hashing` and `TestableIO.System.IO.Abstractions`; versions are pinned in
 `Directory.Packages.props`. Choosing `GZipCodec`, `BrotliCodec`, or

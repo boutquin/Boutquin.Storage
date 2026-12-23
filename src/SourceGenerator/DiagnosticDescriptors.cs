@@ -107,7 +107,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "When a property is removed during schema evolution, its old tag is typically marked with [ReservedTag] to prevent accidental reassignment. A new property reusing a reserved tag would cause readers written against the new schema to silently misinterpret data written under the previous schema. See docs/wire-format-2.0.md §3 (schema evolution) and docs/source-generator-type-reference.md for the [ReservedTag] API.");
+        description: "When a property is removed during schema evolution, its old tag is typically marked with [ReservedTag] to prevent accidental reassignment. A new property reusing a reserved tag would cause readers written against the new schema to silently misinterpret data written under the previous schema. See docs/wire-format-2.0.md §8 (schema evolution) and docs/source-generator-type-reference.md for the [ReservedTag] API.");
 
     public static readonly DiagnosticDescriptor TypeMustBePartial = new(
         id: RuleIdentifiers.TypeMustBePartial,
@@ -170,7 +170,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "The ordered-wire decimal encoding requires a canonical scale so that values with different raw scales but the same numeric magnitude produce byte-identical output. Without [DecimalScale], LSM binary search over decimal keys can fail to find existing keys. See docs/wire-format-2.0.md §4 (ordered-wire decimal encoding) for the byte-layout details.");
+        description: "The ordered-wire decimal encoding requires a canonical scale so that values with different raw scales but the same numeric magnitude produce byte-identical output. Without [DecimalScale], LSM binary search over decimal keys can fail to find existing keys. See docs/wire-format-2.0.md §5 (decimal encoding) for the byte-layout details.");
 
     public static readonly DiagnosticDescriptor ConflictingPackedUnpacked = new(
         id: RuleIdentifiers.ConflictingPackedUnpacked,
@@ -179,7 +179,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "[Packed] (one LengthPrefixed block, element bodies concatenated without per-element tags) and [Unpacked] (one tag-per-element occurrence) are semantic opposites; applying both is a user error. The default for Tier-1 numerics and bool is already packed, so in most cases neither attribute is needed. See docs/wire-format-2.0.md §5 (packed and unpacked collections) for the byte-level layout.");
+        description: "[Packed] (one LengthPrefixed block, element bodies concatenated without per-element tags) and [Unpacked] (one tag-per-element occurrence) are semantic opposites; applying both is a user error. The default for Tier-1 numerics and bool is already packed, so in most cases neither attribute is needed. See docs/wire-format-2.0.md §6 (packed and unpacked collections) for the byte-level layout.");
 
     public static readonly DiagnosticDescriptor ColumnarFieldNotEncodable = new(
         id: RuleIdentifiers.ColumnarFieldNotEncodable,

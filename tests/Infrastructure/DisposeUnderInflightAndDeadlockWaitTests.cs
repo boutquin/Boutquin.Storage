@@ -25,11 +25,12 @@ namespace Boutquin.Storage.Infrastructure.Tests;
 // flight, one waiting on a lock and one granted or cancelled: the settled operation must not erase the
 // still-live wait, or a real deadlock through that transaction is never detected.
 // Shares a collection with the other gate-blocking suite: both park thread-pool threads inside a
-// gate, and running them side by side can starve a holder past the 5 s bound.
+// gate, and running them side by side can starve a holder. The bound is a hang bound, not a latency
+// budget: other collections still load the host, and a released holder's remaining fsyncs have outlasted 5 s.
 [Collection("GateBlockingDisposeTests")]
 public sealed class DisposeUnderInflightAndDeadlockWaitTests
 {
-    private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(120);
 
     // ---- BulkKeyValueStoreWithBloomFilter ----
 
@@ -247,7 +248,7 @@ public sealed class DisposeUnderInflightAndDeadlockWaitTests
             if (Interlocked.Exchange(ref _armed, 0) == 1)
             {
                 Entered.Set();
-                Release.Wait(TimeSpan.FromSeconds(30));
+                Release.Wait(s_bound);
             }
         }
     }

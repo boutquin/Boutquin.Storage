@@ -764,8 +764,12 @@ public sealed class LsmStorageEngineTests : IDisposable
             await engine.SetAsync(new SerializableWrapper<int>(i), new SerializableWrapper<string>($"val{i}"));
         }
 
+        // SetAsync returns before the background flusher has compacted. FlushAsync returns once
+        // every queued flush and the compaction it triggers have settled.
+        await engine.FlushAsync();
+
         // Assert: auto-compaction should have reduced segments
-        engine.SegmentCount.Should().BeLessThan(3, "auto-compaction should have merged segments");
+        engine.SegmentCount.Should().Be(2, "auto-compaction should have merged segments");
 
         // All data should be intact
         for (var i = 1; i <= 7; i++)
@@ -1267,8 +1271,12 @@ public sealed class LsmStorageEngineTests : IDisposable
             await engine.SetAsync(new SerializableWrapper<int>(i), new SerializableWrapper<string>($"val{i}"));
         }
 
+        // SetAsync returns before the background flusher has compacted. FlushAsync returns once
+        // every queued flush and the compaction it triggers have settled.
+        await engine.FlushAsync();
+
         // Assert: auto-compaction should have reduced segments
-        engine.SegmentCount.Should().BeLessThan(3, "FullCompactionStrategy should have triggered compaction");
+        engine.SegmentCount.Should().Be(2, "FullCompactionStrategy should have triggered compaction");
 
         // All data should be intact
         for (var i = 1; i <= 7; i++)
@@ -1298,8 +1306,12 @@ public sealed class LsmStorageEngineTests : IDisposable
             await engine.SetAsync(new SerializableWrapper<int>(i), new SerializableWrapper<string>($"val{i}"));
         }
 
+        // SetAsync returns before the background flusher has compacted. FlushAsync returns once
+        // every queued flush and the compaction it triggers have settled.
+        await engine.FlushAsync();
+
         // Assert: auto-compaction should have reduced segments below 4
-        engine.SegmentCount.Should().BeLessThan(4, "SizeTieredCompactionStrategy should have triggered compaction");
+        engine.SegmentCount.Should().Be(2, "SizeTieredCompactionStrategy should have triggered compaction");
 
         // All data should be intact
         for (var i = 1; i <= 9; i++)
@@ -1331,8 +1343,12 @@ public sealed class LsmStorageEngineTests : IDisposable
             await engine.SetAsync(new SerializableWrapper<int>(i), new SerializableWrapper<string>($"val{i}"));
         }
 
+        // SetAsync returns before the background flusher has compacted. FlushAsync returns once
+        // every queued flush and the compaction it triggers have settled.
+        await engine.FlushAsync();
+
         // Assert: strategy triggered, collapsing segments.
-        engine.SegmentCount.Should().BeLessThan(2, "strategy fired at threshold=2");
+        engine.SegmentCount.Should().Be(1, "strategy fired at threshold=2");
     }
 
     /// <summary>
@@ -1355,8 +1371,12 @@ public sealed class LsmStorageEngineTests : IDisposable
             await engine.SetAsync(new SerializableWrapper<int>(i), new SerializableWrapper<string>($"val{i}"));
         }
 
+        // SetAsync returns before the background flusher has compacted. FlushAsync returns once
+        // every queued flush and the compaction it triggers have settled.
+        await engine.FlushAsync();
+
         // Assert: STCS fires once three same-tier segments are present, collapsing them.
-        engine.SegmentCount.Should().BeLessThan(3);
+        engine.SegmentCount.Should().Be(2);
     }
 
     /// <summary>

@@ -10,7 +10,7 @@
 > pp. 169–171, Figure 5-3 (tag-and-wire-type varint).
 
 Spec covered by this document: **schema-format version byte `0x01`**. All Boutquin.Storage
-2.0.x releases write `0x01`; a future major version may introduce `0x02` with additional
+2.0.x and 2.1.x releases write `0x01`; a future major version may introduce `0x02` with additional
 well-known types, but the framing (length prefix → tag-0 schema-format version byte → body
 fields) is stable across versions by construction.
 
@@ -36,8 +36,9 @@ Every persisted record has three layers:
   payload bytes)`. Fields may appear in any order. Unknown tags are skipped by the reader
   using the wire-type hint (§4).
 
-If the reader encounters a record whose first payload byte is not `0x00`, it raises
-`UnsupportedFormatVersionException` (schema-format version not recognized). If the version
+If a record's first tag is not tag 0 with wire type Varint, the reader raises
+`UnsupportedFormatVersionException` (schema-format version not recognized), or
+`InvalidDataException` when that tag's wire type is undefined. If the version
 ULEB128 that follows the `0x00` is not a value this document describes, the same exception is
 raised with the observed version number.
 
@@ -201,7 +202,7 @@ not silently changed semantics.
 Body: ULEB128 of `value.DayNumber` (days since `0001-01-01`). The CLR's `DateOnly.MaxValue`
 is `9999-12-31` (day number 3,652,058), so the value fits in 4 ULEB128 bytes; dates before
 day number 2,097,152 (2^21, around year 5742) fit in 3. Decoders must size for the full
-4-byte range, and readers reject day numbers beyond `Int32` as corrupt.
+4-byte range, and readers reject day numbers above 3,652,058 as corrupt.
 
 ### `TimeOnly`
 
@@ -398,11 +399,12 @@ byte : length=27 (0x1B), tag0-header=0x00, schema-version=0x01,
 
 ### 6.4 Reader tolerance (cross-format)
 
-A reader whose schema declares `[Packed]` MUST also accept unpacked bytes for the same tag
-(and vice versa), because the writer and reader may be built from different versions of the
-schema. The dispatch rule is: if the first tag-and-wire-type varint for a collection tag has
-wire type `LengthPrefixed`, take the packed decode path; otherwise take the unpacked decode
-path (appending one element per tag occurrence). `[Unpacked]` is a writer-dispatch hint only.
+For collections of Tier-1 numbers and `bool`, a reader MUST accept both packed and unpacked
+bytes for the same tag, whatever its own attribute says, because the writer and reader may be
+built from different versions of the schema. Each occurrence of the tag is dispatched on its
+wire type: `LengthPrefixed` is a packed block, and the element's own wire type is one unpacked
+element to append. `[Packed]` and `[Unpacked]` affect the writer only. Count-prefixed
+collections (§6.3) have a single shape, so this rule does not apply to them.
 
 ## 7. Nested `[StorageSerializable]` records
 
@@ -434,6 +436,10 @@ therefore skippable by a reader that does not know the tag, exactly like every o
 `LengthPrefixed` field (§8). A reader that knows the tag decodes the child from exactly the
 LEN bytes; bytes the child leaves unread mean the frame and the child disagree, and the
 reader throws `InvalidDataException`.
+
+The same applies inside a collection (§6.3): each element of these two kinds has its own LEN,
+again a padded 10-byte ULEB128, before its bytes. Elements that are ordinary
+`[StorageSerializable]` records carry only their own §1 length prefix.
 
 #### Worked example: `[Key] Pt At` with `At = Pt(5, 7)`, `[Tag(1)]`
 
@@ -475,7 +481,8 @@ byte : length=21 (0x15), tag0-header=0x00, schema-version=0x01,
   layout decode to different values without any error. Such a child's layout must therefore
   stay identical across schema versions; only renaming its fields is safe. The generator
   emits the layout as a static `OrderedWireLayout` string on every `[Key]` type, and
-  `TaggedWireCompatibilityChecker` rejects any change to it in every compatibility mode.
+  `TaggedWireCompatibilityChecker` rejects any change to a nested child's layout in every
+  compatibility mode except `None`, which checks nothing.
 
 ## 9. Document versioning
 

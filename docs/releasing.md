@@ -8,21 +8,19 @@ release candidate has been exported there. They prepare the three public package
 - `Boutquin.Storage.Infrastructure`
 - `Boutquin.Storage.SourceGenerator`
 
-The qualified 2.0.1 archives are already frozen. Deliver those exact bytes using the
-[publication procedure](#publish-the-qualified-201-archives); do not rebuild or repack that identity.
-
-The external `Boutquin.Domain` dependency is pinned to 1.0.1. Public release validation
+The external `Boutquin.Domain` dependency is pinned to 1.1.0. Public release validation
 requires that exact version to be available from the public feeds configured in `nuget.config`;
 a private preparation feed does not qualify public package delivery. No sibling checkout is required.
 
 ## Prepare a clean release build
 
-Use the repository SDK (10.0.403) and one version override for every build and pack operation.
+Use the repository SDK (11.0.101, selected by `global.json`), install the .NET 10 and .NET 11 runtimes,
+and use one version override for every build and pack operation.
 Build without incremental outputs before packing so package metadata and assembly identities cannot
 come from different builds.
 
 ```sh
-dotnet --version  # 10.0.403
+dotnet --version  # 11.0.1xx
 : "${PACKAGE_VERSION:?Set a new unpublished candidate version}"
 RELEASE_COMMIT="$(git rev-parse HEAD)"
 
@@ -58,7 +56,7 @@ python3 scripts/verify-packages.py \
   --commit "$RELEASE_COMMIT"
 ```
 
-The export audit scans every exported text file for private references (Markdown, workflows, project and
+The export audit scans the exported text files, except Python scripts, for private references (Markdown, workflows, project and
 build files, JSON, shell scripts, and all C# comments including trailing ones) and for citations of internal
 spec section numbers; citations into public literature and the shipped wire-format document are allowed.
 It exits non-zero on any finding, so resolve findings before tagging.
@@ -67,35 +65,17 @@ The package verifier checks the package set, versions, repository commit metadat
 ranges, assembly identities, analyzer layout, and public package contents. Treat a skipped or
 missing check as a failed release gate.
 
-## Publish the qualified 2.0.1 archives
+## Publish
 
-Package validation does not publish anything. Complete the release gates and obtain the required
-publication authorization before performing these steps.
+Pushing a `v*` tag starts `publish.yml`. It waits for approval, tests and packs the tagged commit, verifies the
+packages and a fresh consumer, uploads them to nuget.org, and creates the GitHub release from the matching
+`CHANGELOG.md` section. It stores no API key: nuget.org issues one that lasts an hour (trusted publishing).
 
-1. Verify the accepted five-archive manifest. Disable the existing `Publish to NuGet` workflow
-   (`publish.yml`) and confirm its disabled state before creating any tag: that workflow rebuilds
-   packages and must not replace the qualified 2.0.1 bytes.
-2. Make the qualified source commit `b25d820553b9b6ba956838a691fe53b624a2bb3e` publicly reachable
-   through the repository's normal protected-branch/PR process. Retain that exact commit for the
-   `v2.0.1` tag. The separate manual-uploader integration commit is delivery tooling, not the source
-   of the package DLLs or PDBs; do not tag the tooling commit as the package source.
-3. Attach the original three `.nupkg` and two `.snupkg` archives to the GitHub release. Download
-   them into a new directory and verify the original hashes and peeled source tag:
+1. Publish the pinned `Boutquin.Domain` version first, and wait until nuget.org lists it.
+2. Merge the release change to `main` and confirm that PR Verify passes on all three operating systems.
+3. Enable `publish.yml`, then tag that commit and push the tag.
+4. Approve the run, and check that nuget.org lists all three packages.
+5. Disable `publish.yml` again.
 
-   ```sh
-   python3 scripts/verify-qualified-release.py release-assets \
-     "$(git rev-parse 'refs/tags/v2.0.1^{commit}')"
-   ```
-
-4. Dispatch `Publish qualified Storage 2.0.1` (`publish-qualified.yml`) once from public `main`.
-   It checks the fixed archive hashes and source identity, then uploads the original files without
-   building or packing. Preserve the upload receipts. A partial failure requires reconciliation
-   against the registry before any further upload attempt; do not retry blindly or rebuild.
-5. Disable the manual uploader after completion and keep the rebuilding publisher disabled.
-   Independently verify all three NuGet signatures and original payloads, all four managed DLL
-   identities, both symbol-server PDBs, and public SourceLink URLs at the qualified source commit.
-   Run an empty-cache NuGet-only consumer and locked replay before announcing the release.
-
-NuGet's repository signature changes the downloaded archive bytes. Compare signed downloads with
-the unsigned originals by payload entry and retain separate hashes for each form. Existing candidate
-archives and the GitHub release assets must remain byte-for-byte unchanged.
+NuGet versions cannot be replaced. If an upload stops part-way, rerun the job: packages that are already
+published are skipped. If a published package is wrong, unlist it and release a new version.

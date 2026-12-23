@@ -22,6 +22,7 @@ namespace Boutquin.Storage.Infrastructure.Tests;
 /// vector queried with itself at a beam as wide as the live set explores the entry point's whole
 /// reachable component, so a miss there means the vector cannot be returned by any search.
 /// </summary>
+[Collection(HnswWorkloadCollection.Name)]
 public sealed class VectorIndexReachabilityTests
 {
     private const int PointCount = 200;

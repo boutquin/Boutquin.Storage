@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes target the latest 2.0.x release of Boutquin.Storage.Domain,
+Security fixes target the latest 2.x release of Boutquin.Storage.Domain,
 Boutquin.Storage.Infrastructure and Boutquin.Storage.SourceGenerator. Upgrade to
 that release when reporting an issue. The 1.x persisted format requires the
 [documented export and re-ingest migration](docs/migration-1x-to-2x.md).

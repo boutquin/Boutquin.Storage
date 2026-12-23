@@ -1,6 +1,7 @@
 # Runnable examples
 
-Run these commands from the repository root with the SDK selected by `global.json`.
+Run these commands from the repository root with the SDK selected by `global.json`. The samples
+and benchmarks target .NET 10, so install the .NET 10 runtime as well.
 Restore dependencies from the configured public NuGet feeds as described in
 [contributing](../CONTRIBUTING.md). These examples use temporary local files or in-memory
 stores; they do not contact a production database. Recovery and fault examples assert their stated invariants.
