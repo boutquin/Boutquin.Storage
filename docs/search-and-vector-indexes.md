@@ -18,6 +18,8 @@ Boutquin.Storage provides in-memory retrieval primitives alongside its primary-k
 The index stores sorted term positions per document (whose lengths provide term frequencies) and a duplicate-free postings list per term. Replacing a document removes its old terms before adding the new terms.
 
 ```csharp
+using Boutquin.Storage.Infrastructure.Search.Text;
+
 var analyzer = new TextAnalyzer(
     new WhitespaceTokenizer(),
     new LowercaseNormalizer(),
@@ -59,11 +61,13 @@ Equal distances are resolved by insertion order. An upsert keeps the existing id
 
 `HnswVectorIndex<TId>` builds the layered proximity graph described by Malkov and Yashunin. Insertion uses greedy descent at upper layers and bounded candidate expansion at shared layers. `efConstruction` controls graph-build breadth; `efSearch` controls query breadth. Higher values generally increase recall and work. A fixed random seed makes graph construction reproducible.
 
-Each upper-layer node keeps at most `maxConnections` links and each layer-0 node at most `2 × maxConnections`, plus one link to its parent in a layer-0 spanning tree that keeps every stored vector reachable; a node takes at most `maxConnections` children in that tree. A full candidate list admits only a vector that ranks before its furthest entry (nearer, or at equal distance and inserted earlier). Both bounds hold when many vectors tie, such as positive multiples under cosine distance or mutually equidistant points, so no vector becomes a hub whose links grow with the index and the work per insert or query does not grow with the number of tied vectors.
+Each upper-layer node keeps at most `maxConnections` links and each layer-0 node at most `2 × maxConnections`, plus one link to its parent in a layer-0 spanning tree that keeps every stored vector reachable; a node takes at most `maxConnections` children in that tree. A full candidate list admits only a vector that ranks before its furthest entry (nearer, or at equal distance and inserted earlier). Both bounds hold when many vectors tie, such as positive multiples under cosine distance or mutually equidistant points, so no vector becomes a hub whose links grow with the index and the graph work per insert or query does not grow with the number of tied vectors. Identical vectors share one node, and a query that reaches it ranks all of their identifiers.
 
 The implementation follows the algorithmic structures in [Product Quantization for Nearest Neighbor Search](https://doi.org/10.1109/TPAMI.2010.57) for coarse inverted-file retrieval and [Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs](https://doi.org/10.1109/TPAMI.2018.2889473) for HNSW.
 
 ```csharp
+using Boutquin.Storage.Infrastructure.Search.Vector;
+
 var exact = new FlatVectorIndex<string>(3, new CosineDistance());
 var ivf = new IvfVectorIndex<string>(3, new CosineDistance(), partitionCount: 16, probeCount: 2);
 var hnsw = new HnswVectorIndex<string>(3, new CosineDistance(), efSearch: 48);

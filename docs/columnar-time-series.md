@@ -63,7 +63,7 @@ Every `LsmStorageEngine` flush writes one segment file. With `ColumnarSegmentFor
 
 Both native and custom persisted Bloom descriptors are described in [segment Bloom filters](segment-bloom-filters.md). They follow the tombstone section and are covered by the same footer CRC.
 
-The trailer magic is validated **before** `footerLengthBytes` is trusted as a seek offset — a non-Boutquin file surfaces `InvalidSegmentException` without the reader ever seeking into garbage. Every error condition raises a typed exception: `TruncatedSegmentException`, `CorruptSegmentException`, `UnsupportedFormatVersionException`, `InvalidSegmentException`.
+The trailer magic is validated **before** `footerLengthBytes` is trusted as a seek offset — a non-Boutquin file surfaces `InvalidSegmentException` without the reader ever seeking into garbage. Structural errors raise typed exceptions: `TruncatedSegmentException`, `CorruptSegmentException`, `UnsupportedFormatVersionException`, `InvalidSegmentException`. A persisted Bloom filter can also raise `UnsupportedBloomFilterCodecException`, or `InvalidDataException` when its state is malformed.
 
 ## Constructing a columnar time-series store
 
@@ -187,9 +187,10 @@ var coverage = await store.GetCoverageAsync(aapl);
 
 // Recency-biased tail read: the newest 200 records, newest-first (date DESCENDING),
 // as of a cutoff date. GetTailAsync walks back from the newest covered date in
-// exponentially widening, disjoint windows, so date zone maps prune all but the tail's
-// row groups — the right primitive for latest-close, SMA-200, 52-week-high, and as-of
+// exponentially widening, disjoint windows — the right primitive for latest-close, SMA-200, 52-week-high, and as-of
 // ("newest record ≤ d") queries where "N trading days" can't be a calendar offset.
+// Row groups outside a window are skipped only with a narrowed ColumnProjection; without
+// one, every row group of each columnar segment is decoded and then filtered.
 await foreach (var bar in store.GetTailAsync(aapl, count: 200, onOrBefore: asOfDate))
 {
     // bars arrive newest-first
@@ -289,14 +290,14 @@ var innerFormat = new CompressedColumnarSegmentFormat<Bar>(
 
 ## Recovery and evolution
 
-- Startup recovery replays any `.bsct` files in the engine's segment folder. Files with mismatched magic are rejected before being used as seek offsets.
+- Startup recovery opens the segments listed in the `CURRENT` manifest. An unlisted `.bsct` file with an engine-issued name is an orphan from an interrupted flush or compaction and is deleted; segment files without a manifest fail the open. Files with mismatched magic are rejected before being used as seek offsets.
 - Segment-format version is a monotonic `uint` in the header. Future format bumps are read-rejected by prior versions via `UnsupportedFormatVersionException`, forcing an explicit upgrade rather than silent data loss.
 - Per-column codec versions live in the inner format's footer (per the shipped `IColumnarSegmentFormat<T>` contract). Unknown codec versions surface as `UnsupportedEncodingException` with enough context to identify which codec and which minimum reader version is required.
 
 ## Phase E additions — zone maps, bitmap indexes, and row-group CRCs
 
-As of v2.0.0 the columnar footer carries three additive extension sections. All three are
-emitted automatically by `CompressedColumnarSegmentFormat<TRecord>.WriteAsync` and exposed
+As of v2.0.0 the columnar footer carries additive extension sections. The three below are
+emitted automatically (bitmap indexes for annotated columns only) by `CompressedColumnarSegmentFormat<TRecord>.WriteAsync` and exposed
 through dedicated reader methods; no format-version bump is required — a reader that does
 not recognise an extension kind skips it via the length prefix and continues.
 
@@ -397,9 +398,9 @@ group should be quarantined and the surrounding intact ones still returned.
 - **Across-segment row-group merging.** Compaction merges at the segment level, not the row-group level. Compaction decodes and merges records, then rewrites output dataset blocks through the configured inner format, which replans their row groups. It does not splice existing compressed row groups directly.
 - **Default flip.** The library default remains `SegmentFormat = Row` until the post-ship validation gates clear (cold-run deserialisation ≥ 10× cheaper on a realistic backtest; ≥ 5× reduction in peak working-set memory on a realistic recalibration).
 
-### Benchmark numbers (k-way-merge IO-skip, 12-field record)
+### Column projection IO skip (12-field record)
 
-The `LsmTimeSeriesStorageEngine<,>` columnar path now k-way-merges memtable entries with per-segment `IProjectingSegmentReader.StreamProjectedRangeAsync` streams, so the per-column IO skip from `IColumnarSegmentFormat.ReadAsync` reaches the public `ITimeSeriesStore.GetRangeAsync` surface. On the 10 000-row `MarketDataBar` fixture (12 decimal-heavy fields) a `Close`-only projection lands roughly at half the wall time of the 12-column baseline on the reflection-based `PlainColumnarSegmentFormat`; the ratio tightens further on the codec-compressed `CompressedColumnarSegmentFormat` where the per-column footer offset map lets unprojected bytes be skipped on disk. Characterise via `benchmarks/StorageEngine/ColumnarProjectionBenchmark` (full BDN run) and regression-guarded by `ColumnarProjectionBenchmarkValidationTests` (cheap CI variant).
+A narrowed `ColumnProjection` on the public `ITimeSeriesStore.GetRangeAsync` surface reaches each columnar segment's `IProjectingSegmentReader.StreamProjectedRangeAsync`, so the bytes of unprojected columns are skipped on disk; the results are then merged in memory with the memtable entries. Measure it with `benchmarks/StorageEngine/ColumnarProjectionBenchmark` (100,000 rows, 12 fields). `ColumnarProjectionBenchmarkValidationTests` is a coarse CI guard: on 10,000 rows, a `Close`-only read must take less than 1.2 times as long as the all-columns read.
 
 ### `ProjectTo` is generator-emitted
 
@@ -413,7 +414,7 @@ The benchmark suite includes `RowVsColumnarBenchmark` (under `benchmarks/Storage
 dotnet run --project benchmarks/StorageEngine/Boutquin.Storage.BenchMark.csproj --configuration Release -- --filter "*RowVsColumnarBenchmark*"
 ```
 
-The harness uses `PlainColumnarSegmentFormat` as the inner format to isolate envelope + block-layout overhead from Phase 3 codec compression. For end-to-end compressed-codec numbers, swap the inner to `CompressedColumnarSegmentFormat<T>` with a `[ColumnarStorable]` record.
+The harness builds its columnar store with `ColumnarTimeSeriesEngineBuilder`, so the numbers include the `CompressedColumnarSegmentFormat<T>` codecs.
 
 ## References
 

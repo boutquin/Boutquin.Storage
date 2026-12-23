@@ -77,8 +77,9 @@ To contribute code to this project, follow these steps:
 
 ## Build prerequisites
 
-Use the .NET SDK in `global.json`. Central package versions are in `Directory.Packages.props`.
-`Boutquin.Domain` 1.0.0 is published on NuGet, so a normal restore is sufficient for a clean
+Use the .NET SDK in `global.json`, and install the .NET 10 runtime as well: the tests run on
+.NET 10 and .NET 11, and the samples and benchmarks target .NET 10. Central package versions are
+in `Directory.Packages.props`. `Boutquin.Domain` 1.1.0 is published on NuGet, so a normal restore is sufficient for a clean
 checkout:
 
 ```sh

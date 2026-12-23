@@ -26,8 +26,9 @@ production implementation would use a consensus-backed metadata service or trans
 to coordinate writers across processes and would make the containing-directory rename durable.
 
 Every `RebalancePlan` names the exact snapshot version from which it was calculated. Applying a
-stale plan fails without changing the live map. Successful application increments the version and
-publishes the new snapshot only after persistence succeeds.
+stale plan fails without changing the live map. Applying a plan that moves a shard increments the
+version and publishes the new snapshot only after persistence succeeds; a plan that changes nothing
+leaves the version as it is.
 
 Applying a plan changes **assignment metadata only**. It does not migrate shard data. A real
 operator must separately copy a consistent shard snapshot to the destination, stream the write

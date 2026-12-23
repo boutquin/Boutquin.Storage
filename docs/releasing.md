@@ -56,7 +56,7 @@ python3 scripts/verify-packages.py \
   --commit "$RELEASE_COMMIT"
 ```
 
-The export audit scans every exported text file for private references (Markdown, workflows, project and
+The export audit scans the exported text files, except Python scripts, for private references (Markdown, workflows, project and
 build files, JSON, shell scripts, and all C# comments including trailing ones) and for citations of internal
 spec section numbers; citations into public literature and the shipped wire-format document are allowed.
 It exits non-zero on any finding, so resolve findings before tagging.

@@ -29,6 +29,9 @@ No public API or storage-format changes. Data written by 2.0.x needs no migratio
 - `LsmStorageEngine.FlushAsync` no longer returns early in two cases. When another caller had already sealed the
   pending writes, it could return before they reached an SSTable. When there was nothing new to write, it could return
   while the compaction started by the previous flush was still running.
+- Three source generator diagnostics (BSSG013, BSSG017 and the one for combining `[Packed]` with `[Unpacked]`) now name the
+  right sections of the wire-format guide. The guides, README examples and architecture overview are corrected against
+  the code.
 
 ## [2.0.1] - 2026-10-30
 

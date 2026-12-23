@@ -37,7 +37,7 @@ namespace Boutquin.Storage.Samples;
 // Forward compatibility (V1 reader, V2 data):
 //   The V1 reader scans tags and recognises 1, 2, 3. It encounters tag 4
 //   (Description), doesn't know it, and skips the length-prefixed payload
-//   via VarintHelpers.SkipUnknownField. The V1 reader therefore reads a V2
+//   via VarintHelpers.SkipField. The V1 reader therefore reads a V2
 //   record as a V1 record with `Status = ""` (tag 3 absent, default value).
 //
 // Backward compatibility (V2 reader, V1 data):

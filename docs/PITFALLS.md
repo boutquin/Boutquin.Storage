@@ -25,7 +25,7 @@ produces wrong hashes.
 implementation. In .NET, `System.IO.Hashing.XxHash32.HashToUInt32()` provides the canonical
 answer.
 
-**Code**: `src/Infrastructure/Algorithms/XxHash32.cs:127` — changed `hash ^= b * Prime5` to
+**Code**: `src/Infrastructure/Algorithms/XxHash32.cs` — changed `hash ^= b * Prime5` to
 `hash = unchecked(hash + b * Prime5)`.
 
 **Test**: `tests/Infrastructure/HashAlgorithmTests.cs` — `ComputeHash_ShouldMatchDotNetReferenceImplementation`
@@ -145,22 +145,22 @@ throws.
      corruption exception); do not silently truncate, and never skip past it.
 
 **Code (reference-correct siblings)**:
-- `src/Infrastructure/WriteAheadLog/WriteAheadLog.cs:285` — `RecoverAsync` stops at the first frame
+- `src/Infrastructure/WriteAheadLog/WriteAheadLog.cs` — `RecoverAsync` stops at the first frame
   that fails validation, with CRC-authenticated framing and the single torn-tail-vs-corruption rule
-  of the threat model below. See the `<remarks>` "Recovery semantics" paragraph
-  (doc-comment lines 73–83).
-- `src/Infrastructure/ValueLog/ValueLogReader.cs:229-235` — `ReadFully` honours each short read's
+  of the threat model below. See the `<remarks>` "Recovery semantics" paragraph.
+- `src/Infrastructure/ValueLog/ValueLogReader.cs` — `ReadFully` honours each short read's
   returned count and throws `EndOfStreamException` only on a genuine 0-byte return before the
   bounds-checked buffer is filled (real truncation), never returning a partially-filled buffer that
   a caller could mistake for valid data.
-- `src/Distributed/Consensus/FileRaftLog.cs:214` — `Replay` stops at the first unreadable frame
+- `src/Distributed/Consensus/FileRaftLog.cs` — `Replay` stops at the first unreadable frame
   rather than skipping past it.
 
 **Test**: `tests/Infrastructure/WriteAheadLog/Phase12HardeningTests.cs` —
-`RecoverAsync_CrcMismatchOnFirstFrame_StopsAtZeroEntries`, `RecoverAsync_UnknownEntryKind_StopsAtCorruption`,
-and `RecoverAsync_UnknownValueKind_StopsAtCorruption` verify the fail-closed stop at the first corrupt
+`RecoverAsync_CrcMismatchOnFirstFrameFollowedByValidFrame_FailsClosed`,
+`RecoverAsync_UnknownEntryKind_FailsLoudAndPreservesSegment` and
+`RecoverAsync_UnknownValueKind_FailsLoudAndPreservesSegment` verify that recovery fails closed at a corrupt
 frame; `ReadFrameAsync_TruncatedAfterCrcBytes_StopsCleanly` and `tests/Infrastructure/WriteAheadLogTests.cs` —
-`RecoverAsync_ShouldSkipCorruptedEntries` verify the torn-tail case stops cleanly and recovers the
+`RecoverAsync_AfterTornTail_RepairsSoLaterAppendsSurviveNextRecovery` verify the torn-tail case stops cleanly and recovers the
 prior valid entries.
 
 
@@ -172,14 +172,14 @@ header carries its own CRC32C, and the tear rule below decides what counts as an
 
 | Damage | Outcome |
 |---|---|
-| Interrupted final append: a partial header, a valid header with a short payload, or a last-frame payload checksum failure followed only by zeros — in the WAL and the value log only a frame whose last byte is zero and whose checksum bytes that landed match the landed payload; in the Raft log only a frame whose end marker is zero; in the append-only engine only a frame whose last payload byte is zero | **Torn tail.** Truncated in the active tail only (last WAL segment, highest value-log segment, the single file of the other logs); every earlier frame is recovered without a warning |
+| Interrupted final append: a partial header, a valid header with a short payload, or a last-frame payload checksum failure followed only by zeros — in the WAL and the value log only a frame whose last byte is zero and whose checksum bytes that landed match the landed payload; in the Raft log and the append-only engine only a frame whose end marker is zero and whose command or payload either passes its checksum or ends in a zero byte | **Torn tail.** Truncated in the active tail only (last WAL segment, highest value-log segment, the single file of the other logs); every earlier frame is recovered without a warning |
 | Event log or Raft log: a last-frame payload checksum failure that is followed by anything, zeros included, after the frame's end, or whose last byte (the event log's last payload byte, the Raft log's end marker) is non-zero | **Corruption.** These two logs write and fsync one frame per append, so bytes after a frame's end cannot come from that frame's interrupted write, and an interrupted frame ends in zeros. A payload checksum failure is repaired as a torn tail only when the damaged frame ends exactly at end-of-file and its last byte is zero; otherwise `InvalidDataException`, file untouched |
 | WAL, value log or append-only engine: a final frame whose last byte landed yet fails its payload checksum | **Corruption.** Each append is fsync'd before it is acknowledged, so a frame whose last byte landed was written completely; `WriteAheadLogCorruptException`, `CorruptValueLogException` or `InvalidDataException`, file untouched |
 | Checksum failure with a non-zero byte after it; a complete header that fails its checksum; a torn tail on any segment but the last | **Corruption.** Typed exception (`WriteAheadLogCorruptException`, `CorruptValueLogException`, `InvalidDataException`); file untouched |
 | Sealed segment emptied, cut (even at a frame boundary), extended, reordered, renamed or swapped | **Corruption.** WAL: the `SegmentSeal` frame no longer matches. Value log: the manifest seal record's length, frame count and checksum no longer match |
 | Missing middle WAL segment; deleted last WAL segment; emptied, header-cut or zero-filled last WAL segment numbered above 1 (only `wal_000001.log` may be cut to nothing); manifest-listed value-log segment missing on disk; lost or emptied value-log manifest beside segments that hold frames | **Fail loud on open.** Never read as an empty log; the value-log orphan sweep never deletes acknowledged segments |
 | Active tail or single-file log truncated exactly at a frame boundary; every WAL segment deleted; the oldest WAL segment or segments deleted | **Outside the threat model.** Only valid frames remain and nothing records how many followed, so it is indistinguishable from writes that never happened; recovery returns what remains. A deleted head is also indistinguishable from reclamation: recovery requires only contiguous surviving segment indices, and reclaiming flushed segments legitimately removes an oldest-first prefix. The writes in the deleted segments are gone, and an LSM engine over that WAL reopens without them |
-| Append-only engine: damage to a final payload whose genuine last byte is zero (an encoding that ends in a zero byte, such as a small little-endian integer) | **Outside the threat model.** The frame ends with its payload, so the damaged bytes are ones a payload prefix followed by zeros could produce: recovered as a torn append, and that acknowledged record is lost. The event log's JSON payloads never end in a zero byte, and the Raft log ends every frame with a fixed non-zero end marker, a byte the writer always makes non-zero |
+| Append-only engine or Raft log: damage that zeroes the final frame's non-zero end marker, whether or not it also reaches a record whose genuine last byte is zero | **Outside the threat model.** The damaged bytes are ones an interrupted append could produce: recovered as a torn append, and that acknowledged record is lost. The event log has no end marker, but its JSON payloads never end in a zero byte |
 
 The last row is a declared limit, not an oversight: closing the tail cases needs a durable
 high-water mark written on every append, which costs a second fsync per append, and closing the
@@ -215,7 +215,7 @@ Fail-fast validation surfaces the problem immediately.
 **Fix pattern**: Validate that input is strictly sorted (each key > previous key) and throw
 `ArgumentException` if not. Do not sort defensively.
 
-**Code**: `src/Infrastructure/SortedStringTable/SortedStringTable.cs:103-119` — strict
+**Code**: `src/Infrastructure/SortedStringTable/SortedStringTable.cs` — strict
 ascending-order validation with `ArgumentException` on violation.
 
 **Test**: `tests/Infrastructure/SortedStringTableTests.cs` —
@@ -237,7 +237,7 @@ the async version. Call the synchronous method from synchronous code paths.
 
 **Code**: `src/Domain/Interfaces/IEntrySerializer.cs` — added `void WriteEntry(Stream, TKey, TValue)`.
 `src/Infrastructure/Serialization/BinaryEntrySerializer.cs` and `CsvEntrySerializer.cs` — implemented.
-`src/Infrastructure/SortedStringTable/SortedStringTable.cs:135` — calls `_serializer.WriteEntry()`.
+`SortedStringTable` has since moved to its own block format and no longer calls an entry serializer.
 
 ---
 
@@ -255,7 +255,7 @@ public method. For the WriteAheadLog, use `Interlocked.Exchange` for thread-safe
 **Code**:
 - `src/Infrastructure/LsmTree/LsmStorageEngine.cs` — `ObjectDisposedException.ThrowIf` on public operations.
 - `src/Infrastructure/WriteAheadLog/WriteAheadLog.cs` — `Interlocked.Exchange(ref _disposed, 1)` in
-  `Dispose()`, checked in all public methods.
+  `Dispose()`, checked in the append, recover and truncate methods.
 
 ### Trap: Lock re-entrance in async code
 
@@ -313,7 +313,7 @@ top of every public method that accepts reference-type parameters.
 
 **Code**:
 - `src/Infrastructure/DataStructures/BTree.cs` — `Guard.AgainstNullOrDefault` on all public methods
-- `src/Infrastructure/DataStructures/RedBlackTree.cs:533` — `ArgumentNullException.ThrowIfNull(key)`
+- `src/Infrastructure/DataStructures/RedBlackTree.cs` — `ArgumentNullException.ThrowIfNull(key)`
 - `src/Infrastructure/LsmTree/LsmStorageEngine.cs` — `Guard.AgainstNullOrDefault` for key and value
 
 ### Trap: Missing negative index validation
@@ -461,9 +461,9 @@ to `InitialiseAsync`; `ReplayWalAsync` is never called through sync-over-async.
 
 **Why it's hard to catch**: The BOM is invisible in most text editors and debuggers. Hex inspection of the stream is required to see the extra bytes. The corruption appears as wrong numeric values, which is easily mistaken for a serialization logic error rather than an encoding issue.
 
-**Fix pattern**: Use `new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)` instead of `Encoding.UTF8`. This produces identical UTF-8 output without the BOM preamble. The ReadEntry path also includes backward-compatible BOM skipping for data written by the old encoder.
+**Fix pattern**: Use `new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)` instead of `Encoding.UTF8`. This produces identical UTF-8 output without the BOM preamble. `ReadEntry` does not skip a BOM: a line that starts with one fails with `DeserializationException`.
 
-**Code**: `src/Infrastructure/Serialization/CsvEntrySerializer.cs:52` — `private static readonly Encoding s_utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)` used in both `WriteEntry` and `WriteEntryAsync`.
+**Code**: `src/Infrastructure/Serialization/CsvEntrySerializer.cs` — `private static readonly Encoding s_utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)` used in both `WriteEntry` and `WriteEntryAsync`.
 
 **Test**: `tests/Infrastructure/CsvEntrySerializerTests.cs` — `ReadEntry_ShouldReadMultipleEntriesSequentiallyFromSingleStream` writes 3 entries to a single stream, reads them all back, and verifies correctness. This is the exact scenario that was broken before the fix.
 

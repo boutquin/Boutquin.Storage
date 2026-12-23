@@ -223,7 +223,8 @@ an independently written effect would be separate commits.
 |---|---|---|---|
 | `ReadCommittedStore<TKey,TValue>` | Own staged changes or latest committed value per call | Exclusive write locks until completion | Repeatable reads, prevention of stale read/modify/write updates |
 | `StrictTwoPhaseLockingStore<TKey,TValue>` | Own writes or a committed value under a shared lock, including absent-key reads | Shared and exclusive point-key locks until completion | Predicate/range protection, fairness |
-| Existing `MvccStore` / `SnapshotIsolationStore` | Version/snapshot visibility and optimistic point-key conflict checks | Their existing optimistic bookkeeping | These new modules do not change their semantics |
+| Existing `MvccStore` | Versions committed before the transaction started | None | Conflict checks at commit: concurrent writers of a key both commit, so updates can be lost |
+| Existing `SnapshotIsolationStore` | Snapshot visibility, with optimistic point-key conflict checks at commit | None | Predicate/range protection |
 
 Both comparison modules keep staged writes private and publish a transaction's
 local write set atomically. They are in-memory teaching models, not durable

@@ -38,7 +38,7 @@ The sample registers explicit tag shapes through the existing `TaggedWireCompati
 
 Generated Protobuf gives external tooling and readers a shared wire contract. The envelope adds registry identity and bounded framing but requires explicit subject and parser coordination. The native tagged wire retains Storage's generated value/key behavior. Choose the encoding at the boundary where interoperability is needed.
 
-The generated fixtures were produced by `protoc` 36.1, matching the pinned runtime family. To regenerate them:
+The checked-in fixtures match the output of `protoc` 37.0, the same family as the pinned runtime. To regenerate them:
 
 ```sh
 protoc --proto_path=src/Samples/Proto --csharp_out=src/Samples/Proto src/Samples/Proto/evolution_v1.proto src/Samples/Proto/evolution_v2.proto src/Samples/Proto/evolution_v3.proto

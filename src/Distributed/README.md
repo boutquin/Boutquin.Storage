@@ -59,7 +59,8 @@ can `dotnet add package Boutquin.Storage.Distributed` by accident.
 The assembly name describes the dominant content: replication, consensus, partitioning,
 CRDTs, gossip, Merkle anti-entropy — these are all distributed-systems primitives.
 
-Two carved types — `MvccStore` and `SnapshotIsolationStore` — are *single-node* transaction
+Several carved types, such as `MvccStore`, `SnapshotIsolationStore`, `ReadCommittedStore`,
+`StrictTwoPhaseLockingStore` and `TransactionalMessageStore`, are *single-node* transaction
 primitives. They are included alongside the distributed reference implementations because
 they share the same scope (educational, in-process, would themselves change substantially
 under a production rewrite — commit-timestamp snapshots, predicate-range tracking to prevent

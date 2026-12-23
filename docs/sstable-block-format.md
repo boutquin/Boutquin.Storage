@@ -80,7 +80,7 @@ Each block decompresses to a sequence of entries followed by the restart-point t
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-Every entry, restart point or not, has the same shape: `shared_prefix_length`, `suffix_length`, the suffix bytes, the 8-byte little-endian `seqno`, the one-byte `value_kind`, `value_length`, and the value bytes. A restart point stores `shared_prefix_length = 0`, so its suffix is the full key. A `ValueLogPointer` entry carries its 12-byte `(fileIndex: uint32, offset: uint64)` value-log pointer in the value slot. The trailer is written offsets first and `restart_count` last, so a reader takes the count from the final four bytes and walks back to the offsets.
+Every entry, restart point or not, has the same shape: `shared_prefix_length`, `suffix_length`, the suffix bytes, the 8-byte little-endian `seqno`, the one-byte `value_kind`, `value_length`, and the value bytes. A restart point stores `shared_prefix_length = 0`, so its suffix is the full key. A `ValueLogPointer` entry carries its 12-byte value-log pointer in the value slot: `fileIndex` as a `uint32`, then a `uint64` with the offset in its low 40 bits and a sequence check in its high 24 (see [the value-log guide](wisckey-value-log.md#in-sstable-pointer)). The trailer is written offsets first and `restart_count` last, so a reader takes the count from the final four bytes and walks back to the offsets.
 
 Worked example — one Inline entry, key `AA`, seqno `0x0102030405060708`, value `BB CC`, as the uncompressed payload:
 
@@ -106,7 +106,7 @@ run the benchmark harness on the intended workload before choosing.
 
 The LZ4 implementation lives in Infrastructure, which also depends on Google.Protobuf,
 System.IO.Hashing and TestableIO.System.IO.Abstractions. Domain depends on Boutquin.Domain
-1.0.0. Selecting another codec changes the compression path, not the NuGet dependency graph.
+1.1.0. Selecting another codec changes the compression path, not the NuGet dependency graph.
 
 ## Pluggability: `ICompressionCodec`
 
@@ -158,7 +158,7 @@ public interface ICompressionCodecRegistry
 }
 ```
 
-The default registry covers the four shipped codecs. Custom codecs (Snappy via a third-party wrapper, Zstd, or experimental codecs) register with `Register`, which throws `ArgumentException` when the `CodecId` is already taken. `Resolve` returns `null` for an unregistered byte; reads of a segment carrying an unregistered `codecId` raise `UnsupportedCompressionCodecException` with the offending byte and a hint to register the matching codec.
+The default registry covers the four shipped codecs. Custom codecs (Snappy via a third-party wrapper, Zstd, or experimental codecs) register with `Register`, which throws `ArgumentException` when the `CodecId` is already taken. `Resolve` returns `null` for an unregistered byte; opening a segment that carries an unregistered `codecId` throws `UnsupportedCompressionCodecException` with the offending byte and a hint to register the matching codec.
 
 ## Read path
 
@@ -187,7 +187,7 @@ GetRangeAsync(startKey, endKey):
 Key properties:
 
 - **One disk read per block touched.** No inflated I/O for keys outside the requested range.
-- **Independent corruption recovery.** A bit-flip in block 17 invalidates block 17 only; blocks 0–16 and 18–N stay readable.
+- **Independent corruption recovery.** A bit-flip in block 17 invalidates block 17 only; blocks 0–16 and 18–N stay readable. This applies to a table that is already open or is opened directly. `LsmStorageEngine` also checks each segment's whole-file CRC32C when it opens, so after a restart it rejects the damaged segment as a whole.
 - **Bloom across restart.** Bloom bits live in the footer; table recovery restores the internal `SsTableBloomBits` reader directly from the persisted bits and hash parameters. No "the next compaction will rebuild your bloom filters" gap.
 
 ## Write path

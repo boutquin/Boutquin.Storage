@@ -131,7 +131,7 @@ columnar time-series format. Isolation is enforced by the engine's **segment pin
 at-acquisition memtable copy**, which is format-agnostic: it does not depend on the segment
 format carrying a per-entry sequence-number slot.
 
-A columnar segment carries no per-row seqno on disk (the synthesized read seqno is `0`), but a
+A columnar segment carries no per-row seqno on disk (every row read from it gets the segment footer's `maxSequenceNumber`), but a
 pinned columnar segment holds **only pre-acquisition data** — it was flushed before acquisition
 and an immutable on-disk segment is never appended to. Post-acquisition writes land in the live
 memtable or in **new** segments the snapshot never captured (including segments a concurrent

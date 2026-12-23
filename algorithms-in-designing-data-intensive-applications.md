@@ -17,9 +17,6 @@ checkpointing, object store — remain production-strength under `Boutquin.Stora
 and `Boutquin.Storage.Infrastructure`.
 
 ## Chapter 3: Data Models and Query Languages
-- B-trees **[Implemented]** — `IBTree` / `BTree`
-- Log-structured merge-trees (LSM-trees) **[Implemented]** — `ILsmStorageEngine` / `LsmStorageEngine`
-- Merkle trees **[Implemented (Reference)]** — `IMerkleTree` / `MerkleTree` (`Boutquin.Storage.Distributed`)
 - Event Sourcing **[Implemented]** — `IEventLog<TEvent>` / `AppendOnlyEventLog<TEvent>`, `InMemoryEventLog<TEvent>`
 
 ## Chapter 4: Storage and Retrieval
@@ -37,7 +34,7 @@ and `Boutquin.Storage.Infrastructure`.
 
 ## Chapter 5: Encoding and Evolution
 - Schema evolution **[Implemented]** — `ISchema`, `ISchemaRegistry` / `InMemorySchemaRegistry`
-- Schema compatibility checking **[Implemented]** — `ISchemaCompatibilityChecker` / `AvroFieldLevelCompatibilityChecker`, `TaggedWireCompatibilityChecker`, `ProtobufTagCompatibilityChecker`
+- Schema compatibility checking **[Implemented]** — `ISchemaCompatibilityChecker` / `AvroFieldLevelCompatibilityChecker`, `TaggedWireCompatibilityChecker`; static `ProtobufTagCompatibilityChecker`
 - Versioned serialization **[Implemented]** — `IAvroStyleVersionedSerializer<T>` / `JsonVersionedSerializer<T>`, `TaggedWireVersionedSerializer<T>`; `IProtobufSerializer<T>` / `ProtoSerializer<T>`
 - Data serialization formats (e.g., JSON, XML, Protocol Buffers, Thrift, Avro)
 - Binary serialization **[Implemented]** — `BinaryEntrySerializer`
@@ -90,7 +87,7 @@ and `Boutquin.Storage.Infrastructure`.
 - Object stores **[Implemented]** — `IObjectStore` / `FileSystemObjectStore`, `InMemoryObjectStore`
 
 ## Chapter 12: Stream Processing
-- Stream processing **[Implemented]** — `IStream<T>` / `EventLogStream<T>`, `IStreamProcessor<TIn,TOut>` / `AtLeastOnceProcessor`, `EffectivelyOnceProcessor`
+- Stream processing **[Implemented]** — `IStream<T>` / `EventLogStream<T>`, `IStreamProcessor<TIn,TOut>` / `WindowedAggregator`, `StreamTableJoin`; checkpointed `AtLeastOnceProcessor`, `EffectivelyOnceProcessor`
 - Distributed snapshot algorithms
 - Stream joins **[Implemented]** — `IStreamJoin<TLeft,TRight,TOut>` / `StreamStreamJoin`, plus `StreamTableJoin` and `TableTableJoin`
 - Time windowing algorithms **[Implemented]** — `IWindowAssigner` / `TumblingWindow`, `SlidingWindow`, `SessionWindow`; `WindowedAggregator`
@@ -161,16 +158,16 @@ The table below summarizes the major public components that implement concepts f
 | Object Store | `IObjectStore` | `FileSystemObjectStore`, `InMemoryObjectStore` | Ch. 11 |
 | Checkpoint Store | `ICheckpointStore` | `FileCheckpointStore`, `InMemoryCheckpointStore` | Ch. 12 |
 | Schema Registry | `ISchemaRegistry` | `InMemorySchemaRegistry` | Ch. 5 |
-| Schema Compatibility | `ISchemaCompatibilityChecker` | `AvroFieldLevelCompatibilityChecker`, `TaggedWireCompatibilityChecker`, `ProtobufTagCompatibilityChecker` | Ch. 5 |
+| Schema Compatibility | `ISchemaCompatibilityChecker` | `AvroFieldLevelCompatibilityChecker`, `TaggedWireCompatibilityChecker`; static `ProtobufTagCompatibilityChecker` | Ch. 5 |
 | Versioned Serializer | `IAvroStyleVersionedSerializer<T>`, `IProtobufSerializer<T>` | `JsonVersionedSerializer<T>`, `TaggedWireVersionedSerializer<T>`, `ProtoSerializer<T>` | Ch. 5 |
 | Event Log | `IEventLog<TEvent>` | `AppendOnlyEventLog<TEvent>`, `InMemoryEventLog<TEvent>` | Ch. 3, 12 |
 | CDC Source | `IChangeDataCaptureSource<TKey,TValue>`, `ISnapshotCdcSource<TKey,TValue>` | `EventLogCdcSource`, `ObjectStoreCdcSource`, `LsmCdcAdapter` | Ch. 12 |
 | Concurrent KV Store | `IKeyValueStore` | `ConcurrentKeyValueStore` | Ch. 4 |
 | Multi-leader replication | `IMultiLeaderReplication` | `MultiLeaderReplicaSet` *(Boutquin.Storage.Distributed — reference)* | Ch. 6 |
 | Leaderless replication | — | `LeaderlessReplicaSet` *(Boutquin.Storage.Distributed — reference)* | Ch. 6 |
-| Columnar time-series storage | `ITimeSeriesStorageEngine`, `IColumnarSegmentFormat` | `LsmTimeSeriesStorageEngine`, `ColumnarSegmentFormat` | Ch. 3, 4 |
-| Text and vector indexes | `IInvertedIndex`, `IVectorIndex` | `InvertedIndex`, `FlatVectorIndex`, `HnswVectorIndex`, `IvfVectorIndex` | Ch. 3, 7 |
-| Vectorized analytics | `IVectorizedOperator`, `IDataCubeBuilder` | `FilterOperator`, `ProjectionOperator`, `AggregateOperator`, `DataCubeBuilder` | Ch. 3, 11 |
+| Columnar time-series storage | `ITimeSeriesStorageEngine`, `IColumnarSegmentFormat` | `LsmTimeSeriesStorageEngine`, `CompressedColumnarSegmentFormat` (wrapped by `ColumnarSegmentFormat`) | Ch. 4 |
+| Text and vector indexes | `IInvertedIndex`, `IVectorIndex` | `InvertedIndex`, `FlatVectorIndex`, `HnswVectorIndex`, `IvfVectorIndex` | Ch. 4 |
+| Vectorized analytics | `IVectorizedOperator`, `IDataCubeBuilder` | `FilterOperator`, `ProjectionOperator`, `AggregateOperator`, `DataCubeBuilder` | Ch. 4 |
 | Batch dataflow | `IExternalSorter`, `IShufflePartitioner`, `IBatchTask` | `ExternalMergeSorter`, `HashShufflePartitioner`, `BatchJobGraph`, `BatchJobRunner`, `MiniDataFrame` | Ch. 11 |
-| Stream processing | `IStream`, `IStreamProcessor`, `IWindowAssigner` | `EventLogStream`, `AtLeastOnceProcessor`, `EffectivelyOnceProcessor`, `WindowedAggregator` | Ch. 12 |
-| Stream joins | `IStreamJoin` | `StreamStreamJoin`, `StreamTableJoin`, `TableTableJoin` | Ch. 12 |
+| Stream processing | `IStream`, `IStreamProcessor`, `IWindowAssigner` | `EventLogStream`, `WindowedAggregator`; checkpointed `AtLeastOnceProcessor`, `EffectivelyOnceProcessor` (no processor interface) | Ch. 12 |
+| Stream joins | `IStreamJoin`, `IStreamProcessor` | `StreamStreamJoin` (`IStreamJoin`), `StreamTableJoin` (`IStreamProcessor`), `TableTableJoin` (no interface) | Ch. 12 |

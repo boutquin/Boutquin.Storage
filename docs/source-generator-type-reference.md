@@ -13,7 +13,7 @@ Install the analyzer package at the same version as the Domain and Infrastructur
 dotnet add package Boutquin.Storage.SourceGenerator --version 2.1.0
 ```
 
-The package places both the generator and its BSSG010 code-fix assembly under
+The package places both the generator and its code-fix assembly (BSSG010 and BSSG017) under
 `analyzers/dotnet/cs`; there is no separate CodeFixes package.
 
 Two wire formats, selected by annotation:
@@ -120,7 +120,7 @@ or zigzag varint depending on signedness); on the ordered path the enum value
 round-trips through BE + sign-flip for signed underlyings.
 
 Supported underlyings: `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`. The `BarGranularity` enum used by MarketData's `PriceBarDatasetKey`
+`ulong`. The `DataFrequency` enum used by MarketData's `PriceBarDatasetKey`
 exercises this path (`int` underlying).
 
 Because the bytes are the underlying kind's, the underlying type is part of an
@@ -140,7 +140,7 @@ change.
 | Nested `[StorageSerializable]` that hand-implements `ISerializable<T>` | parent-framed: padded LEN + the hand-written bytes; unread bytes inside the frame are rejected as corrupt | **BSSG014** — not allowed |
 | Nested `[Key]` | parent-framed: padded LEN + the child's ordered-wire bytes; unread bytes inside the frame are rejected as corrupt | **BSSG014** — not allowed |
 | `IEnumerable<Tier-1 numeric or bool>` | **packed by default (F2)**: LEN-framed, concatenated element bodies, no count. `[Unpacked]` opts into one tag+body per element (Protobuf `repeated`). | **BSSG015** — not allowed |
-| `IEnumerable<string/Guid/decimal/Tier-3 date-time>` | LEN-framed: count varint + element bodies. `[Packed]`/`[Unpacked]` are no-ops here (element wire type is itself LengthPrefixed or Fixed128). | **BSSG015** — not allowed |
+| `IEnumerable<char/string/Guid/decimal/Tier-3 date-time>` | LEN-framed: count varint + element bodies. `[Packed]`/`[Unpacked]` are no-ops here (these element types are never packed). | **BSSG015** — not allowed |
 | `IEnumerable<[StorageSerializable]>` | LEN-framed: count varint + per-element `Serialize` | **BSSG015** — not allowed |
 | `IEnumerable<enum>` | LEN-framed: count varint + per-element underlying encoding | **BSSG015** — not allowed |
 
@@ -279,7 +279,7 @@ data-directory rebuild regardless).
 | BSSG011 | Error | Duplicate `[Tag(N)]` within a type |
 | BSSG012 | Error | Tag number out of range (≤ 0 or > 2^28 − 1) |
 | BSSG013 | Error | Tag number collides with a `[ReservedTag]` on the same type |
-| BSSG014 | Error | `[Key]` type contains a nested `[StorageSerializable]` record (ordered wire is flat) |
+| BSSG014 | Error | `[Key]` type contains a nested `[Key]` or `[StorageSerializable]` record (ordered wire is flat) |
 | BSSG015 | Error | `[Key]` type contains an `IEnumerable<T>` property |
 | BSSG016 | Error | `[Key]` type contains a nullable-of-annotated-record |
 | BSSG017 | Error | `[Key]` decimal property missing `[DecimalScale(N)]` with `0 ≤ N ≤ 28` |
@@ -298,7 +298,9 @@ BSSG010–BSSG013 contiguous.
 
 ## Runtime helpers
 
-The generator emits calls into two helper classes in `Boutquin.Storage.Domain`:
+The generated encoding calls two main helper classes in `Boutquin.Storage.Domain`. It also
+uses the buffer and corruption-check helpers beside them (`PooledMemoryStream`,
+`PooledReadBuffer` and `CorruptionGuards`).
 
 - **`Boutquin.Storage.Domain.Helpers.VarintHelpers`** — ULEB128 + zigzag +
   combined-tag-and-wire-type varint + UTF-8 length-prefixed string + unknown-tag

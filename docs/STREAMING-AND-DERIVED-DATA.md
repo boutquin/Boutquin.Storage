@@ -13,7 +13,9 @@ flowchart LR
     A --> E[CDC snapshot and tail]
     E --> F[IStateStore table]
     F --> C
-    C --> G[Checkpoint state and offset]
+    C --> H[Fresh event log]
+    H --> I[Checkpointed processor]
+    I --> G[Checkpoint state and offset]
 ```
 
 ## Event time, processing time, and watermarks
@@ -24,8 +26,9 @@ enumerates it. Delayed or reordered delivery can therefore make event time move 
 while processing time always moves forward.
 
 `BoundedOutOfOrdernessWatermarkPolicy` tracks the greatest observed event timestamp minus
-an allowed delay. Its watermark is monotonic. A window is eligible for output when its
-exclusive end is at or before the watermark. The policy is stateful and externally
+an allowed delay. Its watermark is monotonic. A tumbling or sliding window is eligible
+for output when its exclusive end is at or before the watermark; a session window only when the
+watermark is past its end. The policy is stateful and externally
 synchronized; one `WindowedAggregator` owns it for one active enumeration. The aggregator
 rejects concurrent executions on the same instance and resets the policy before a new run.
 
@@ -84,7 +87,7 @@ consistent, while the pair is not an atomic cross-table snapshot. `StreamStreamJ
 two finite inputs and matches equal keys inside a symmetric event-time tolerance. It is a
 finite replay reference, not an unbounded distributed join.
 
-Join outputs retain source or provenance offsets. Stream-stream matches can share offsets or
+Stream-stream and stream-table join outputs retain source or provenance offsets. Stream-stream matches can share offsets or
 appear in a non-contiguous sequence, so they are not valid direct input to a checkpointed
 processor that requires contiguous offsets. Append join results to a fresh `IEventLog<T>` to
 assign a new contiguous output position before checkpointed downstream consumption.
@@ -93,7 +96,7 @@ assign a new contiguous output position before checkpointed downstream consumpti
 
 Projections and stream processors are two forms of derived data. A projection folds every
 event into a read model and checkpoints its state. A materialized aggregate view applies the
-same idea to column batches and incremental log refresh. Streaming adds event time, windows,
+same idea to per-key values from an event log, with incremental refresh and full rebuild. Streaming adds event time, windows,
 watermarks, and joins. All three rely on the same recovery boundary: durable input position
 plus state that corresponds exactly to that position.
 
