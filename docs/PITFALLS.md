@@ -62,11 +62,11 @@ calls `Flush(flushToDisk: true)`, and only then completes the queued append requ
 3. File locking issues when tests tried to read the file concurrently
 
 **Fix pattern**: Open a persistent `FileStream` on first write, keep it open for the lifetime
-of the WriteAheadLog, and close it on dispose. Use lazy initialization (`EnsureStreamOpen()`) to avoid
+of the WriteAheadLog, and close it on dispose. Use lazy initialization (`EnsureSegmentReady()`) to avoid
 opening the file before it's needed.
 
 **Code**: `src/Infrastructure/WriteAheadLog/WriteAheadLog.cs` — `_appendStream` field with
-`EnsureStreamOpen()` lazy opener and `CloseAppendStream()` for recovery.
+`EnsureSegmentReady()` lazy opener and `CloseAppendStreamLocked()` for recovery.
 
 ### Trap: File locking conflicts between write and read streams
 
@@ -78,8 +78,8 @@ and then called `RecoverAsync` on the same WriteAheadLog instance hit `IOExcepti
 or use `FileShare.ReadWrite`. The WriteAheadLog implementation closes the append stream before recovery
 and reopens it afterward.
 
-**Code**: `src/Infrastructure/WriteAheadLog/WriteAheadLog.cs` — `CloseAppendStream()` called at the
-start of `RecoverAsync`.
+**Code**: `src/Infrastructure/WriteAheadLog/WriteAheadLog.cs` — `CloseAppendStreamLocked()` runs
+before the segments are read when the flusher loop handles a `RecoverAsync` request.
 
 ---
 
@@ -362,8 +362,8 @@ one valid segment:
 3. Commit the replacement segment set in the manifest
 4. Retire old segments; physically delete only after their last snapshot pin is released
 
-**Code**: `src/Infrastructure/LsmTree/LsmStorageEngine.cs` — `CompactInternalAsync` implements
-the read → write → manifest commit → retire pattern.
+**Code**: `src/Infrastructure/LsmTree/LsmStorageEngine.cs` — `MergeCompactionAsync` reads and
+writes; `CommitCompactionAsync` commits the manifest and retires the old segments.
 
 ### Trap: Wrong merge order loses newer values
 

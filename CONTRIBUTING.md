@@ -136,7 +136,7 @@ By contributing to Boutquin.Storage, you agree that your contributions will be l
 
 ## Community
 
-Join our [GitHub Discussions](https://github.com/Boutquin/Boutquin.Storage/discussions) to engage with the community, ask questions, and share ideas.
+To ask a question or share an idea, [open an issue](https://github.com/boutquin/Boutquin.Storage/issues).
 
 ## Acknowledgments
 

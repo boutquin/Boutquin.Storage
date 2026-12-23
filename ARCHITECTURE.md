@@ -137,8 +137,11 @@ Background flusher loop (idle until signalled):
   │    │     also holds frames of writes applied to the fresh active memtable stays. It
   │    │     is not conditioned on the queue draining. (The whole-log
   │    │     TruncateAsync runs only on ClearAsync and clear-pending recovery.)
-  │    └─ If compaction strategy fires: CompactInternalAsync()
-  └─ Complete the slot's Persisted TCS       ← FlushAsync awaiters unblock here
+  │    └─ If compaction strategy fires: pick the segments to merge
+  ├─ Release _lock; if segments were picked: MergeCompactionAsync() without _lock,
+  │    then CommitCompactionAsync(), which reacquires it
+  └─ Complete the slot's Persisted TCS       ← FlushAsync awaiters unblock here, after
+                                               any compaction this flush started
 ```
 
 ### Read Path

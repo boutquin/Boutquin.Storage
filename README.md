@@ -241,6 +241,7 @@ await engine.CompactAsync();
 ### Write-Ahead Log
 
 ```csharp
+using Boutquin.Storage.Domain.Helpers;
 using Boutquin.Storage.Infrastructure.WriteAheadLog;
 
 // WriteAheadLog provides crash-recovery durability for MemTable writes.
@@ -280,6 +281,7 @@ var (value, found) = await btree.TryGetValueAsync(10);
 ### Sorted String Table (SSTable)
 
 ```csharp
+using Boutquin.Storage.Domain.Helpers;
 using Boutquin.Storage.Domain.ValueObjects.SortedStringTable;
 using Boutquin.Storage.Infrastructure.SortedStringTable;
 
@@ -529,7 +531,7 @@ This project is licensed under the Apache 2.0 License — see the [LICENSE](LICE
 
 ## Contact
 
-For inquiries, please open an issue or reach out via [GitHub Discussions](https://github.com/boutquin/Boutquin.Storage/discussions).
+For inquiries, please [open an issue](https://github.com/boutquin/Boutquin.Storage/issues).
 
 ## Acknowledgments
 
