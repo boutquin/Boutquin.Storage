@@ -8,9 +8,19 @@ permissions:
   contents: read
 
 jobs:
+  # Free here, because this repository is public.
+  three-systems:
+    name: Linux, macOS and Windows
+    if: github.repository == 'boutquin/Boutquin.Storage'
+    uses: ./.github/workflows/pr-verify.yml
+    with:
+      ref: ${{ github.sha }}
+      systems: all
+
   publish:
     name: Publish NuGet packages
     if: github.repository == 'boutquin/Boutquin.Storage'
+    needs: three-systems
     runs-on: ubuntu-latest
     environment: release # requires approval; also named in the nuget.org trusted-publishing policy
     permissions:

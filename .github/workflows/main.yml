@@ -1,0 +1,41 @@
+name: Main
+
+# A merge that has the same files as its pull request was already tested there. Anything else on main is tested here.
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: Are the tests needed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tests: ${{ steps.decide.outputs.tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: eng
+      - id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 eng/already-tested.py "$GITHUB_SHA"
+
+  # Only the answer "no" skips the tests. A failed or empty answer does not.
+  verify:
+    name: Tests
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.tests != 'no' }}
+    uses: ./.github/workflows/pr-verify.yml
+    with:
+      ref: ${{ github.sha }}
+    secrets: inherit
